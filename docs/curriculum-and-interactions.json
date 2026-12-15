@@ -1,0 +1,696 @@
+{
+  "source": "https://inference-systems-study.spwt.app/",
+  "title": "Systems Lab — Infrastructure, SRE & Inference",
+  "intro": {
+    "kicker": "First principles / Systems engineering",
+    "headline": "Build it. Operate it. Understand it.",
+    "description": "Infrastructure foundations, reliability engineering and GPU inference. One lab, three connected disciplines."
+  },
+  "overview": {
+    "title": "One coherent career direction",
+    "tracks": [
+      {
+        "id": "infra",
+        "name": "Infrastructure",
+        "description": "Linux, networking, concurrency, distributed systems, Kubernetes and delivery.",
+        "share": 45,
+        "focus": "Foundation"
+      },
+      {
+        "id": "sre",
+        "name": "SRE",
+        "description": "Observe, define reliability, diagnose incidents and control overload.",
+        "share": 25,
+        "focus": "Operations"
+      },
+      {
+        "id": "inference",
+        "name": "Inference",
+        "description": "Models, GPUs, runtime internals and production serving.",
+        "share": 30,
+        "focus": "Specialization"
+      }
+    ],
+    "studyPlan": [
+      {
+        "title": "First week",
+        "text": "Day 1: Ubuntu and Tailscale. Day 2: processes and memory. Day 3: networking and Docker. Day 4: GPU container and model basics. Day 5: prefill, decode and KV cache. Day 6: launch a small model if ready; otherwise use a mock API. Day 7: benchmark and rehearse a project story. Introductions, not mastery deadlines."
+      },
+      {
+        "title": "Weeks 2–8",
+        "text": "2: concurrency and model execution. 3: networking and serving benchmarks. 4: distributed queues and batching. 5: Kubernetes and reconciliation. 6: observability and SLOs. 7: failure drills and production serving. 8: system design and mock interviews. Move at your actual learning pace; interview invitations override this order."
+      },
+      {
+        "title": "Daily session · 90 minutes",
+        "text": "30 min source reading, 35 min experiment, 15 min closed-notes explanation, 10 min review. Add a weekly mock interview and keep applying throughout. Study one module at a time rather than collecting resources."
+      }
+    ],
+    "capstone": {
+      "title": "Capstone: a private inference cloud",
+      "text": "Mac → Tailscale / SSH tunnel → Ubuntu → gateway → vLLM → RTX 4090. Prometheus and Grafana observe the service. Add simulated workers for distributed exercises. Keep every service private; never publish your home GPU to the internet for this lab."
+    }
+  },
+  "workstation": {
+    "title": "Bring the 4090 online",
+    "description": "Follow the linked official instructions for your Ubuntu version. Back up before upgrading; do major upgrades at the physical machine if possible.",
+    "steps": [
+      {
+        "title": "Back up and update Ubuntu",
+        "url": "https://documentation.ubuntu.com/server/"
+      },
+      {
+        "title": "Verify NVIDIA driver with nvidia-smi",
+        "url": "https://documentation.ubuntu.com/server/how-to/graphics/install-nvidia-drivers/"
+      },
+      {
+        "title": "Install Tailscale on Ubuntu and Mac; verify private SSH",
+        "url": "https://tailscale.com/kb/1031/install-linux"
+      },
+      {
+        "title": "Install Docker Engine",
+        "url": "https://docs.docker.com/engine/install/ubuntu/"
+      },
+      {
+        "title": "Install NVIDIA Container Toolkit and test GPU inside container",
+        "url": "https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html"
+      },
+      {
+        "title": "Serve a small model with vLLM on localhost",
+        "url": "https://docs.vllm.ai/"
+      },
+      {
+        "title": "Benchmark and collect application metrics",
+        "url": "https://docs.vllm.ai/"
+      },
+      {
+        "title": "Install private Prometheus and Grafana",
+        "url": "https://prometheus.io/docs/prometheus/latest/getting_started/"
+      },
+      {
+        "title": "Try GPU telemetry; check DCGM support or use nvidia-smi",
+        "url": "https://github.com/NVIDIA/dcgm-exporter"
+      },
+      {
+        "title": "Only then introduce Kubernetes",
+        "url": "https://kubernetes.io/docs/tutorials/kubernetes-basics/"
+      }
+    ],
+    "commandTitle": "Safe initial commands",
+    "commands": [
+      {
+        "code": "cat /etc/os-release\nsudo apt update\nsudo apt upgrade\nnvidia-smi\nfree -h\ndf -h\nip addr",
+        "note": "Install Tailscale from the official Linux instructions and authenticate. From the Mac, verify the tailnet connection and SSH into your Ubuntu user. Use ordinary SSH over Tailscale or explicitly configure Tailscale SSH according to its documentation."
+      },
+      {
+        "code": "tailscale status\nssh YOUR_USER@YOUR_TAILNET_HOST\n# On Mac, forward a private model endpoint:\nssh -L 8000:127.0.0.1:8000 YOUR_USER@YOUR_TAILNET_HOST",
+        "note": "Use localhost bindings for Docker-published ports and model endpoints. Do not expose unauthenticated inference, Grafana or Prometheus to the public internet. Check tailnet access controls. Docker group access is effectively root-equivalent."
+      }
+    ]
+  },
+  "curriculum": {
+    "description": "Original learning resources, a practical experiment, and an oral mastery check for each module.",
+    "lessons": [
+      {
+        "id": 1,
+        "track": "infra",
+        "title": "Linux and remote access",
+        "summary": "Understand the machine before abstracting it.",
+        "resources": [
+          {
+            "title": "OSTEP",
+            "url": "https://pages.cs.wisc.edu/~remzi/OSTEP/",
+            "description": "Processes, address spaces, threads, locks."
+          },
+          {
+            "title": "Ubuntu Server",
+            "url": "https://documentation.ubuntu.com/server/",
+            "description": "Package management, SSH, system administration."
+          },
+          {
+            "title": "Tailscale Linux",
+            "url": "https://tailscale.com/kb/1031/install-linux",
+            "description": "Install and authenticate both machines; review access controls."
+          }
+        ],
+        "experiment": "Update supported Ubuntu LTS after backing up. Verify nvidia-smi. Connect Mac and Ubuntu to your tailnet. SSH privately; do not expose SSH to the public internet. Inspect ps, free, df, journalctl and systemctl.",
+        "mastery": "Explain processes vs threads, virtual memory, file descriptors, system calls, SSH authentication and what Tailscale changes."
+      },
+      {
+        "id": 2,
+        "track": "infra",
+        "title": "Networking from first principles",
+        "summary": "Follow a packet and a request.",
+        "resources": [
+          {
+            "title": "Beej",
+            "url": "https://beej.us/guide/bgnet/",
+            "description": "Sockets, TCP, client/server."
+          },
+          {
+            "title": "Cloudflare Learning",
+            "url": "https://www.cloudflare.com/learning/",
+            "description": "DNS, TCP, HTTP and TLS."
+          }
+        ],
+        "experiment": "Run curl -v, ss -lntp, ip route, dig and tcpdump on your own lab traffic. Host a small HTTP endpoint on loopback and reach it via SSH forwarding.",
+        "mastery": "Explain DNS resolution, TCP handshake, TLS, reverse proxy, timeouts, streaming and backpressure."
+      },
+      {
+        "id": 3,
+        "track": "infra",
+        "title": "Docker and GPU containers",
+        "summary": "Separate application packaging from machine provisioning.",
+        "resources": [
+          {
+            "title": "Docker Ubuntu",
+            "url": "https://docs.docker.com/engine/install/ubuntu/",
+            "description": "Install Engine using official apt instructions."
+          },
+          {
+            "title": "NVIDIA Container Toolkit",
+            "url": "https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html",
+            "description": "Configure Docker runtime and validate GPU access."
+          }
+        ],
+        "experiment": "Build a small API image. Compare host and container process views, mounts and network. Run an NVIDIA CUDA image compatible with your driver using --gpus all and nvidia-smi. Avoid privileged containers.",
+        "mastery": "Explain namespaces, cgroups, image layers, volumes, port publishing and GPU device access."
+      },
+      {
+        "id": 4,
+        "track": "infra",
+        "title": "Concurrency and practical programming",
+        "summary": "Understand state shared across requests.",
+        "resources": [
+          {
+            "title": "Go Tour",
+            "url": "https://go.dev/tour/",
+            "description": "Methods, interfaces, goroutines, channels."
+          },
+          {
+            "title": "Python asyncio",
+            "url": "https://docs.python.org/3/library/asyncio.html",
+            "description": "Tasks, cancellation and queues."
+          },
+          {
+            "title": "Go race detector",
+            "url": "https://go.dev/doc/articles/race_detector",
+            "description": "Detect races in concurrent code."
+          }
+        ],
+        "experiment": "Build a bounded worker queue with timeouts and cancellation. Add a thread-safe in-flight counter and tests. Implement P2C selection with health filtering. Run race tests if using Go.",
+        "mastery": "Explain mutex vs atomic, queue bounds, cancellation races, backpressure and why P2C balances load."
+      },
+      {
+        "id": 5,
+        "track": "infra",
+        "title": "Distributed systems",
+        "summary": "Reason about unreliable machines and durable state.",
+        "resources": [
+          {
+            "title": "DDIA",
+            "url": "https://dataintensive.net/",
+            "description": "Replication, partitioning, transactions and distributed failures."
+          },
+          {
+            "title": "MIT 6.5840",
+            "url": "https://pdos.csail.mit.edu/6.824/",
+            "description": "Intro, MapReduce, replication and fault tolerance."
+          }
+        ],
+        "experiment": "Use two simulated workers and a durable queue. Add lease expiry, idempotency keys, retry bounds and heartbeat. Kill a worker during a task and inspect recovery.",
+        "mastery": "Explain at-least-once delivery, duplicate effects, consistency, leases, event sourcing and reconciliation."
+      },
+      {
+        "id": 6,
+        "track": "infra",
+        "title": "Kubernetes and controllers",
+        "summary": "Understand desired state and reconciliation.",
+        "resources": [
+          {
+            "title": "Kubernetes Basics",
+            "url": "https://kubernetes.io/docs/tutorials/kubernetes-basics/",
+            "description": "Deploy, expose, scale, update."
+          },
+          {
+            "title": "Kubebuilder Book",
+            "url": "https://book.kubebuilder.io/",
+            "description": "Controller and reconciliation concepts."
+          },
+          {
+            "title": "GPU scheduling",
+            "url": "https://kubernetes.io/docs/tasks/manage-gpus/scheduling-gpus/",
+            "description": "Extended resources and device plugins."
+          }
+        ],
+        "experiment": "Use a CPU-only local cluster first. Deploy an API and replicas; inspect events, services and probes. Kill a pod. Write a simple reconciliation loop for a simulated model deployment. Only then try GPU scheduling.",
+        "mastery": "Explain controller idempotency, observed state, pod placement, readiness vs liveness, GPU requests and failure recovery."
+      },
+      {
+        "id": 7,
+        "track": "infra",
+        "title": "Infrastructure as code and delivery",
+        "summary": "Make environments reproducible.",
+        "resources": [
+          {
+            "title": "Terraform tutorials",
+            "url": "https://developer.hashicorp.com/terraform/tutorials",
+            "description": "State, plan, apply and drift."
+          },
+          {
+            "title": "Argo CD docs",
+            "url": "https://argo-cd.readthedocs.io/en/stable/",
+            "description": "GitOps, sync, health."
+          },
+          {
+            "title": "Helm docs",
+            "url": "https://helm.sh/docs/",
+            "description": "Charts and values."
+          }
+        ],
+        "experiment": "Version the lab configuration in Git without secrets. Create a Compose file and then a Helm chart for a CPU mock server. Make a rollback exercise; inspect the diff before applying.",
+        "mastery": "Explain declarative vs imperative deployment, drift, immutable images, rollout strategies and secret management."
+      },
+      {
+        "id": 8,
+        "track": "sre",
+        "title": "Observability and Linux troubleshooting",
+        "summary": "Use evidence, not guesses.",
+        "resources": [
+          {
+            "title": "Google SRE monitoring",
+            "url": "https://sre.google/sre-book/monitoring-distributed-systems/",
+            "description": "Golden signals and actionable monitoring."
+          },
+          {
+            "title": "Prometheus",
+            "url": "https://prometheus.io/docs/prometheus/latest/getting_started/",
+            "description": "Scrape, metrics and queries."
+          },
+          {
+            "title": "Grafana",
+            "url": "https://grafana.com/docs/grafana/latest/",
+            "description": "Dashboards."
+          },
+          {
+            "title": "Brendan Gregg",
+            "url": "https://www.brendangregg.com/usemethod.html",
+            "description": "Utilization, saturation, errors."
+          }
+        ],
+        "experiment": "Monitor your API with request counts, latency histograms and error counts. Run Prometheus and Grafana privately. Use vmstat, iostat, top and nvidia-smi to correlate saturation with latency.",
+        "mastery": "Explain counters vs gauges vs histograms, p95 vs mean, cardinality and the USE/RED methods."
+      },
+      {
+        "id": 9,
+        "track": "sre",
+        "title": "SLOs and alerting",
+        "summary": "Define what reliable means before alerting.",
+        "resources": [
+          {
+            "title": "Google SRE SLOs",
+            "url": "https://sre.google/sre-book/service-level-objectives/",
+            "description": "SLIs, SLOs and error budgets."
+          },
+          {
+            "title": "SRE Workbook alerting",
+            "url": "https://sre.google/workbook/alerting-on-slos/",
+            "description": "Burn rates and alert design."
+          }
+        ],
+        "experiment": "Choose a lab target such as 99% successful requests and 95% TTFT under a measured threshold for a fixed workload. Calculate the error budget. Create an alert for sustained violations; test with controlled failures.",
+        "mastery": "Explain SLI vs SLO vs SLA, burn rate, why utilization alone isn't an outage, and what merits paging."
+      },
+      {
+        "id": 10,
+        "track": "sre",
+        "title": "Incidents, capacity and overload",
+        "summary": "Operate under failure and load.",
+        "resources": [
+          {
+            "title": "Google SRE overload",
+            "url": "https://sre.google/sre-book/handling-overload/",
+            "description": "Load shedding, capacity and admission."
+          },
+          {
+            "title": "Google SRE cascading failures",
+            "url": "https://sre.google/sre-book/addressing-cascading-failures/",
+            "description": "Retries and failure amplification."
+          },
+          {
+            "title": "Google SRE postmortems",
+            "url": "https://sre.google/sre-book/postmortem-culture/",
+            "description": "Blameless learning."
+          }
+        ],
+        "experiment": "On isolated lab only: ramp concurrent requests, observe queues and latency, cap admission, kill a worker, restore service, write a timeline and postmortem. Never run load tests against public services without permission.",
+        "mastery": "Explain retry storms, queue saturation, load shedding, timeout budgets, rollback and recovery verification."
+      },
+      {
+        "id": 11,
+        "track": "inference",
+        "title": "Model fundamentals",
+        "summary": "Understand what the GPU is calculating.",
+        "resources": [
+          {
+            "title": "3Blue1Brown",
+            "url": "https://www.3blue1brown.com/topics/neural-networks",
+            "description": "Neural nets, transformers, attention."
+          },
+          {
+            "title": "Karpathy Zero to Hero",
+            "url": "https://karpathy.ai/zero-to-hero.html",
+            "description": "Build GPT, trace forward pass."
+          },
+          {
+            "title": "PyTorch tutorials",
+            "url": "https://pytorch.org/tutorials/",
+            "description": "Tensor basics and inference."
+          }
+        ],
+        "experiment": "Load a small causal model, tokenize a prompt, inspect tensor shapes, logits and sample a token. Draw Q/K/V and causal attention.",
+        "mastery": "Explain weights, embeddings, attention, logits, softmax and autoregressive generation."
+      },
+      {
+        "id": 12,
+        "track": "inference",
+        "title": "GPU architecture and memory",
+        "summary": "Connect compute to hardware bottlenecks.",
+        "resources": [
+          {
+            "title": "GPU MODE",
+            "url": "https://github.com/gpu-mode/lectures",
+            "description": "Compute and memory architecture lecture."
+          },
+          {
+            "title": "CUDA programming guide",
+            "url": "https://docs.nvidia.com/cuda/cuda-c-programming-guide/",
+            "description": "Programming model, memory hierarchy."
+          }
+        ],
+        "experiment": "Compare CPU/GPU matrix multiplies with warmup and synchronization. Inspect GPU memory and utilization. Calculate 7B BF16 weights = 14 GB decimal before overhead.",
+        "mastery": "Explain bandwidth vs FLOPs, arithmetic intensity, BF16 vs FP16, memory hierarchy and why small-batch decode is often bandwidth-bound."
+      },
+      {
+        "id": 13,
+        "track": "inference",
+        "title": "Prefill, decode and KV cache",
+        "summary": "Trace one request through a model.",
+        "resources": [
+          {
+            "title": "Baseten Inference Engineering",
+            "url": "https://www.baseten.co/inference-engineering/book/",
+            "description": "Inference and optimization chapters."
+          },
+          {
+            "title": "Modular handbook",
+            "url": "https://handbook.modular.com/",
+            "description": "Interactive KV cache, batching and performance."
+          }
+        ],
+        "experiment": "Compare cached vs uncached generation on a small model. Vary context length. Calculate KV bytes = 2 × layers × KV heads × head dimension × tokens × bytes per element per sequence.",
+        "mastery": "Explain TTFT, inter-token latency, throughput, prefill vs decode and what the cache does not eliminate."
+      },
+      {
+        "id": 14,
+        "track": "inference",
+        "title": "Batching and inference engines",
+        "summary": "Understand how a runtime shares resources.",
+        "resources": [
+          {
+            "title": "Inside nano-vLLM",
+            "url": "https://junupark.xyz/mlsys-notes/notes-inference-engine-inside-nano-vllm.html",
+            "description": "Trace scheduler, block manager, model runner."
+          },
+          {
+            "title": "nano-vLLM",
+            "url": "https://github.com/GeeeekExplorer/nano-vllm",
+            "description": "Read source."
+          },
+          {
+            "title": "PagedAttention",
+            "url": "https://arxiv.org/abs/2309.06180",
+            "description": "Motivation and allocation figures."
+          }
+        ],
+        "experiment": "Simulate fixed vs continuous batches. Write a token-budget scheduler and test mixed prompt lengths, cancellation and memory exhaustion.",
+        "mastery": "Explain PagedAttention, prefix caching, chunked prefill, fairness and scheduling invariants."
+      },
+      {
+        "id": 15,
+        "track": "inference",
+        "title": "Serve and benchmark on the 4090",
+        "summary": "Measure real serving, not just model demos.",
+        "resources": [
+          {
+            "title": "vLLM docs",
+            "url": "https://docs.vllm.ai/",
+            "description": "Installation, OpenAI-compatible server, metrics and benchmarking; follow your installed version."
+          },
+          {
+            "title": "DCGM exporter",
+            "url": "https://github.com/NVIDIA/dcgm-exporter",
+            "description": "Check hardware and metric compatibility; use nvidia-smi if unavailable."
+          }
+        ],
+        "experiment": "Choose a small compatible model that fits 24 GB VRAM, start vLLM bound to localhost, use SSH forwarding for access, benchmark varied concurrency and prompt lengths. Scrape /metrics where supported. Record version, precision, model and workload.",
+        "mastery": "Explain how to measure TTFT, output tokens/sec, p95, memory, throughput, error rates and why benchmarking requires controlled variables."
+      },
+      {
+        "id": 16,
+        "track": "inference",
+        "title": "GPU cloud and production serving",
+        "summary": "Tie all three tracks together.",
+        "resources": [
+          {
+            "title": "vLLM docs",
+            "url": "https://docs.vllm.ai/",
+            "description": "Serving, distributed serving and parallelism."
+          },
+          {
+            "title": "Google SRE book",
+            "url": "https://sre.google/sre-book/table-of-contents/",
+            "description": "Capacity and reliability."
+          },
+          {
+            "title": "NVIDIA NCCL docs",
+            "url": "https://docs.nvidia.com/deeplearning/nccl/user-guide/docs/",
+            "description": "Collectives and troubleshooting."
+          }
+        ],
+        "experiment": "Create a gateway and one real worker plus simulated replicas. Add bounded queues, routing, cancellation, health, metrics and fault recovery. Model autoscaling rather than claiming multiple GPUs. Compare costs and latency.",
+        "mastery": "Design multi-tenant model serving, discuss admission, scale-to-zero, cold starts, tensor parallelism, prefill/decode disaggregation and failure semantics."
+      }
+    ]
+  },
+  "labs": {
+    "title": "Experiments",
+    "description": "Record commands, measurements, hypotheses and outcomes. A failed experiment is useful if you can explain it.",
+    "notePlaceholder": "Commands, measurements, results, failure case..."
+  },
+  "interview": {
+    "description": "25 practice prompts, not verified company questions. Speak for three minutes; reveal checkpoints afterward.",
+    "durationSeconds": 180,
+    "questions": [
+      {
+        "id": 1,
+        "question": "Explain a request from API ingress to first token.",
+        "checkpoints": "HTTP/auth → route/admit → tokenize → schedule → prefill → sample → stream. Account for queue time and cold starts."
+      },
+      {
+        "id": 2,
+        "question": "Why is decode often bandwidth-bound?",
+        "checkpoints": "Low-batch decode repeatedly reads weights with low arithmetic intensity. Batching increases reuse; context and model shape matter."
+      },
+      {
+        "id": 3,
+        "question": "What is KV cache?",
+        "checkpoints": "Per-layer keys and values from prior tokens; avoids recomputing them, not all attention. Memory grows with tokens and sequences."
+      },
+      {
+        "id": 4,
+        "question": "Estimate BF16 memory for 7B parameters.",
+        "checkpoints": "14 GB decimal weights alone; add runtime buffers, KV cache and overhead."
+      },
+      {
+        "id": 5,
+        "question": "Why continuous batching?",
+        "checkpoints": "Admission and removal at iteration boundaries. Improves utilization; balance latency, scheduling and memory."
+      },
+      {
+        "id": 6,
+        "question": "Handle GPU worker crash.",
+        "checkpoints": "Remove unhealthy worker, retry eligible tasks with bounds and idempotency; handle partial streams and accounting."
+      },
+      {
+        "id": 7,
+        "question": "Autoscale inference.",
+        "checkpoints": "Queue depth, token demand, latency, KV capacity; account for cold starts, budget and hysteresis."
+      },
+      {
+        "id": 8,
+        "question": "Design GPU scheduler.",
+        "checkpoints": "Constraints, admission, placement, leases, fairness, failures and metrics."
+      },
+      {
+        "id": 9,
+        "question": "Client disconnect during streaming.",
+        "checkpoints": "Propagate cancellation, free resources safely, stop output, consider races and accounting."
+      },
+      {
+        "id": 10,
+        "question": "Kubernetes GPU placement.",
+        "checkpoints": "Device plugin advertises resources; scheduler places pod; runtime exposes devices."
+      },
+      {
+        "id": 11,
+        "question": "Walk through a project you owned.",
+        "checkpoints": "Problem, architecture, actual contribution, results, alternatives, failure, lessons."
+      },
+      {
+        "id": 12,
+        "question": "Describe technical failure.",
+        "checkpoints": "Symptoms, evidence, hypotheses, fix, validation, prevention."
+      },
+      {
+        "id": 13,
+        "question": "Benchmark serving engine.",
+        "checkpoints": "Control model, hardware, precision, workload, warmup; measure TTFT, ITL, throughput, percentiles and errors."
+      },
+      {
+        "id": 14,
+        "question": "Disaggregate prefill/decode?",
+        "checkpoints": "Independent scaling and reduced interference vs KV transfer and orchestration cost."
+      },
+      {
+        "id": 15,
+        "question": "Training vs serving infrastructure.",
+        "checkpoints": "Training: gradients, optimizer state, synchronization and checkpoints. Serving: latency, KV state, variable demand and availability."
+      },
+      {
+        "id": 16,
+        "question": "A service is slow but CPU is idle. What next?",
+        "checkpoints": "Check request timing and queues, network, disk, GPU and dependencies. Establish baseline and investigate saturation with evidence."
+      },
+      {
+        "id": 17,
+        "question": "Define an SLO for an inference API.",
+        "checkpoints": "User-visible success and latency SLIs, target and window; specify prompt/output workload; error budget and alerts."
+      },
+      {
+        "id": 18,
+        "question": "What happens when a controller restarts?",
+        "checkpoints": "Re-read desired and observed state; reconcile idempotently; avoid duplicate external effects; durable state as needed."
+      },
+      {
+        "id": 19,
+        "question": "How do retries cause outages?",
+        "checkpoints": "Amplify demand under failure; bounded retries, jitter, timeout budgets, circuit breaking and load shedding."
+      },
+      {
+        "id": 20,
+        "question": "How would you defend hot weight reloading?",
+        "checkpoints": "Actual update mechanism; GPU memory, synchronization, in-flight requests, version consistency, failure and rollback. Do not invent details."
+      },
+      {
+        "id": 21,
+        "question": "Explain P2C and concurrent counters.",
+        "checkpoints": "Sample two eligible backends and choose lower load; atomicity, stale signals, health filtering and decrement on completion."
+      },
+      {
+        "id": 22,
+        "question": "Investigate NCCL hang.",
+        "checkpoints": "Check collective participation and logs, GPU health, PCIe/topology, network transport, reproduce with controlled tests."
+      },
+      {
+        "id": 23,
+        "question": "A pod is Running but requests fail.",
+        "checkpoints": "Inspect readiness, endpoints, service selectors, ports, logs, DNS and network policy; use evidence."
+      },
+      {
+        "id": 24,
+        "question": "How would you secure a home GPU lab?",
+        "checkpoints": "Private tailnet, explicit access rules, SSH keys/auth, loopback services/tunnels, patches and no public port exposure."
+      },
+      {
+        "id": 25,
+        "question": "Explain S3 write retry ambiguity.",
+        "checkpoints": "Lost acknowledgment may hide a committed write; understand operation semantics, idempotency/versioning and verification before retry."
+      }
+    ],
+    "notePlaceholder": "Optional answer notes",
+    "mock": {
+      "title": "Mock interview",
+      "schedule": "5 min intro · 15 min project deep dive · 20 min infrastructure/inference/SRE · 15 min design or incident · 5 min questions.",
+      "prompt": "Act as an infrastructure/SRE/inference engineer interviewer. Ask one question at a time. Probe my actual project ownership, architecture, failure modes and tradeoffs. Then test Linux, networking, Kubernetes, distributed systems, reliability and GPU serving. Do not give answers until I attempt them. Grade accuracy and clarity and identify knowledge gaps. Never invent details of my previous work."
+    }
+  },
+  "stories": {
+    "title": "Project story workshop",
+    "description": "Rehearse projects you actually worked on, including model weight updates, orchestration, storage balancing and GPU health if applicable. The prompts are generic, not verified implementation details. Notes remain on this browser. Do not enter secrets or confidential information.",
+    "prompts": [
+      "60-second introduction: background, strengths, target role",
+      "Project 1: problem, architecture, exact contribution, results",
+      "Project 2: difficult bug, evidence, fix, validation",
+      "Architecture tradeoff: alternatives, decision, limitations",
+      "What I would improve today and why",
+      "Questions to ask the hiring manager",
+      "Hot weight updates: actual mechanism, version consistency, in-flight requests, rollback",
+      "Orchestration: controller state, event ordering, idempotency and recovery",
+      "Storage routing: P2C, atomic counters, health, ambiguous write retries",
+      "GPU operations: health signals, NCCL, node drain and incident response"
+    ],
+    "notePlaceholder": "Draft an honest answer..."
+  },
+  "originalInteractions": {
+    "navigation": [
+      "Start here",
+      "4090 setup",
+      "Curriculum",
+      "Labs",
+      "Interview gym",
+      "Project stories"
+    ],
+    "overview": [
+      "Switch sections",
+      "Start with the workstation",
+      "Read the course mastery count and progress bar"
+    ],
+    "workstation": [
+      "Mark or unmark each of the 10 setup steps",
+      "Open official instructions for each step"
+    ],
+    "curriculum": [
+      "Filter all modules or one track",
+      "Open and close each lesson",
+      "Open the annotated resources",
+      "Review the experiment and oral mastery check",
+      "Mark or unmark module mastery"
+    ],
+    "labs": [
+      "Read each module's experiment",
+      "Autosave and reload a separate notebook for each experiment"
+    ],
+    "interview": [
+      "Previous and next questions, wrapping at both ends",
+      "Start and reset a three-minute countdown",
+      "Reset the clock and hide checkpoints on question change",
+      "Autosave answer notes per question",
+      "Reveal the question's checkpoints",
+      "Rate Needs review or Can explain independently and advance to the next question",
+      "Count solid ratings",
+      "Copy the original mock interviewer prompt"
+    ],
+    "stories": [
+      "Autosave and restore an independent draft for each of the 10 project-story prompts"
+    ],
+    "persistence": {
+      "storage": "localStorage on the study site's origin; JSON values; zero-based course indices",
+      "mastery": "systems-v2-mastered",
+      "workstation": "sys-setup",
+      "ratings": "sys-ratings",
+      "labNotes": "sys-lab-{index}",
+      "answerNotes": "sys-answer-{index}",
+      "storyDrafts": "sys-story-{index}"
+    }
+  }
+}

@@ -1,0 +1,41 @@
+const glyphs = {
+  overview: '<rect x="3" y="3" width="7" height="7" rx="1.7"/><rect x="14" y="3" width="7" height="7" rx="1.7"/><rect x="3" y="14" width="7" height="7" rx="1.7"/><rect x="14" y="14" width="7" height="7" rx="1.7"/>',
+  book: '<path d="M3 4.5c3.4-.9 6-.5 9 1.3 3-1.8 5.6-2.2 9-1.3v14.3c-3.6-.8-6.2-.2-9 1.3-2.8-1.5-5.4-2.1-9-1.3zM12 5.8v14.3"/>',
+  workstation: '<rect x="3" y="3.8" width="18" height="13" rx="2.3"/><path d="M8 21h8m-4-4v4m-5-10 2-2-2-2m4 4h3"/>',
+  notebook: '<path d="M6 3.2h12a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-14a2 2 0 0 1 2-2Zm2.3.5v17M12 8h4m-4 4h4"/>',
+  interview: '<path d="M21 11.6a7.8 7.8 0 0 1-8 7.8H8.5L3 22v-5.5a8 8 0 0 1-1-4 9.4 9.4 0 0 1 9.5-9.4c5.2 0 9.5 3.3 9.5 8.5Z"/><path d="M7.4 11h.1m4 0h.1m4 0h.1" stroke-width="2.7"/>',
+  stories: '<rect x="3.1" y="7.3" width="17.8" height="13" rx="2"/><path d="M8 7V5.5A1.7 1.7 0 0 1 9.7 4h4.6A1.7 1.7 0 0 1 16 5.5V7M3.5 12a25 25 0 0 0 17 0M11 13h2"/>',
+  progress: '<path d="M3 20h18M6 16v-4m6 4V5m6 11V9"/>',
+  infra: '<rect x="3" y="3.5" width="18" height="7.2" rx="1.8"/><rect x="3" y="13.4" width="18" height="7.2" rx="1.8"/><path d="M6.7 7.1h.1m-.1 9.9h.1m4.2-9.9h6.6M11 17h6.6"/>',
+  sre: '<path d="M2 12h4l3.2-7 4.3 14L17 9l2 3h3"/>',
+  inference: '<rect x="5" y="5" width="14" height="14" rx="2.6"/><rect x="8.8" y="8.8" width="6.4" height="6.4" rx="1"/><path d="M9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3m14-6h3m-3 6h3"/>',
+  search: '<circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.6 15.6 4.7 4.7"/>',
+  panel: '<rect x="2.8" y="4" width="18.4" height="16" rx="2.2"/><path d="M9 4.5v15"/>',
+  close: '<path d="m6 6 12 12M18 6 6 18"/>',
+  check: '<path d="m5.5 12 4.1 4.2 9-9.1"/>',
+  circleCheck: '<circle cx="12" cy="12" r="8.8"/><path d="m8 12 2.5 2.8 5.6-5.7"/>',
+  circle: '<circle cx="12" cy="12" r="8.7"/>',
+  play: '<path d="M8 4.9v14.2L19.5 12 8 4.9Z" fill="currentColor" stroke="none"/>',
+  pause: '<path d="M9 5v14m6-14v14" stroke-width="3"/>',
+  reset: '<path d="M4 5v5h5"/><path d="M4.6 10a8 8 0 1 1 .5 6"/>',
+  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 6.4v5.8l3.5 2"/>',
+  device: '<rect x="3" y="5" width="18" height="13" rx="1.8"/><path d="M7.5 21h9"/>',
+  layers: '<path d="m12 3 9 5-9 5-9-5 9-5Zm-9 9 9 5 9-5m-18 5 9 5 9-5"/>',
+  experiment: '<path d="M9 3h6m-5 0v6l-6.2 10A1.3 1.3 0 0 0 5 21h14a1.3 1.3 0 0 0 1.2-2L14 9V3m-7 12h10"/>',
+  copy: '<rect x="8" y="8" width="12" height="13" rx="2"/><path d="M15 5V4a1 1 0 0 0-1-1H5a2 2 0 0 0-2 2v9a1 1 0 0 0 1 1h1"/>',
+  link: '<path d="M13.7 5.3 15.3 3.7a4 4 0 0 1 5.7 5.6l-4 4a4 4 0 0 1-5.7 0M10.3 18.7l-1.6 1.6a4 4 0 0 1-5.7-5.6l4-4a4 4 0 0 1 5.7 0"/>',
+  list: '<path d="M9 6h12M9 12h12M9 18h12M3 6h.1M3 12h.1M3 18h.1"/>',
+  review: '<path d="M5 21V4m0 0c5-3 9 3 15 0v10c-6 3-10-3-15 0"/>',
+  chevron: '<path d="m9 5 7 7-7 7"/>',
+  down: '<path d="m5.5 9 6.5 6 6.5-6"/>',
+  calendar: '<rect x="3" y="5.5" width="18" height="15" rx="2"/><path d="M7.5 3v5m9-5v5M3.5 10.5h17"/>',
+  terminal: '<rect x="2.7" y="4" width="18.6" height="16" rx="2.3"/><path d="m6.5 8 3 3-3 3m6.5 1h4"/>',
+  eye: '<path d="M2 12s3.3-7 10-7 10 7 10 7-3.3 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="2.7"/>',
+  pencil: '<path d="m5 15 11-11a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4Zm9-9 3 3"/>',
+  lock: '<rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 4v3"/>',
+  target: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/>'
+};
+
+function icon(name, extra = '') {
+  return `<svg class="icon ${extra}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${glyphs[name] || ''}</svg>`;
+}
