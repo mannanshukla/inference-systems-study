@@ -100,7 +100,7 @@
   },
   "workstation": {
     "title": "Bring the 4090 online",
-    "description": "Follow the linked official instructions for your Ubuntu version. Back up before upgrading; do major upgrades at the physical machine if possible.",
+    "description": "Use this checklist for a new Ubuntu installation. If a private lab already exists, check the services and start Unit 1. You can follow the main route without Docker socket access or a second engine.",
     "steps": [
       {
         "title": "Back up and update Ubuntu",
@@ -143,24 +143,32 @@
         "url": "https://kubernetes.io/docs/tutorials/kubernetes-basics/"
       }
     ],
-    "commandTitle": "New workstation only",
+    "commandTitle": "Check the two machines",
     "commands": [
       {
-        "code": "cat /etc/os-release\nnvidia-smi\nfree -h\ndf -h\nip addr",
-        "note": "For a fresh installation, inspect the versions first. After a backup, use sudo apt update and review the proposed changes from sudo apt upgrade at the machine. Install Tailscale from the official Linux instructions and authenticate. From the Mac, verify the tailnet connection and SSH into your Ubuntu user. Use ordinary SSH over Tailscale or explicitly configure Tailscale SSH according to its documentation."
+        "code": "grep '^PRETTY_NAME=' /etc/os-release\nnvidia-smi --query-gpu=name,memory.total,memory.used --format=csv\nfree -h\ndf -h \"$HOME\"",
+        "note": "For a fresh installation, inspect the versions first. After a backup, use sudo apt update and review the proposed changes from sudo apt upgrade at the machine. Install Tailscale from the official Linux instructions and authenticate. From the Mac, verify the tailnet connection and SSH into your Ubuntu user. Use ordinary SSH over Tailscale or explicitly configure Tailscale SSH according to its documentation.",
+        "terminal": "Ubuntu · local console or SSH"
       },
       {
-        "code": "tailscale status\nprintf \"SSH destination (user@device) \" && IFS= read -r LAB_HOST",
-        "note": "Enter the destination only in Terminal. On macOS you can also run /Applications/Tailscale.app/Contents/MacOS/Tailscale status. Use localhost bindings for Docker-published ports and model endpoints. Do not expose unauthenticated inference, Grafana or Prometheus to the public internet. Check tailnet access controls. Docker group access is effectively root-equivalent."
+        "code": "(\nif command -v tailscale >/dev/null 2>&1; then\n  ts_bin=$(command -v tailscale)\nelse\n  ts_bin=/Applications/Tailscale.app/Contents/MacOS/Tailscale\nfi\nif test -x \"$ts_bin\"; then\n  \"$ts_bin\" status --json | python3 -I -B -c 'import json,sys\ntry:\n    print(json.load(sys.stdin)[\"BackendState\"])\nexcept (ValueError, KeyError):\n    print(\"Check Tailscale in the menu bar.\")'\nelse\n  echo 'Check the Tailscale app on the Mac.'\nfi\n)",
+        "note": "Look for Running. A connected Mac still needs a reachable Ubuntu device and an authorized SSH account. Use the next command to check SSH. Make sure you recognize the device’s host key before accepting it.",
+        "terminal": "Mac · Terminal A"
       },
       {
-        "code": "ssh -N -L 127.0.0.1:18000:127.0.0.1:8000 \"${LAB_HOST:?Enter the SSH destination first}\"",
-        "note": "Run this in the same Mac terminal. Stop it with Control-C before opening the full tunnel in the first-token lab."
+        "code": "printf 'SSH destination (user@device) ' && IFS= read -r LAB_HOST",
+        "note": "Enter your destination only at the terminal prompt. Copy the next block separately in that same terminal.",
+        "terminal": "Mac · Terminal A"
+      },
+      {
+        "terminal": "Mac · Terminal A",
+        "code": "ssh -- \"${LAB_HOST:?Set the SSH destination first}\" 'uname -s; test -d ~/systems-lab && echo \"Lab directory found\" || echo \"Lab directory absent\"'",
+        "note": "Follow Connect for the full tunnel. Keep services bound to loopback. Check your tailnet access controls. Docker group access grants extensive control of the host. Leave the socket permissions unchanged."
       }
     ]
   },
   "curriculum": {
-    "description": "Start with a question. Predict what the system will do, run a small experiment, then explain the result in your own words.",
+    "description": "Browse by topic or follow the study plan in order. Each lesson has a prediction, a short command, a workstation check and an open-ended extension.",
     "lessons": [
       {
         "id": 1,
@@ -198,7 +206,16 @@
           "practice": [
             24
           ],
-          "link": "connect"
+          "link": "connect",
+          "checks": [
+            {
+              "title": "Match a service to its process",
+              "body": "A service name identifies a unit managed by systemd. Its main process has a PID. Use that PID to inspect uptime and count recent log entries without printing the log contents.",
+              "code": "unit=systems-vllm.service\npid=$(systemctl --user show \"$unit\" -p MainPID --value)\nps -p \"$pid\" -o comm=,etimes=\njournalctl --user -u \"$unit\" --no-pager -n 20 | wc -l\ncurl -qfsS --noproxy '*' --max-time 5 -o /dev/null \\\n  -w 'Readiness HTTP %{http_code}\\n' http://127.0.0.1:8000/health",
+              "after": "A live process and a successful HTTP check answer different questions. A warmup may have a PID before it can generate text. Keep raw logs private. If the health check fails, inspect the unit in your own terminal before considering a restart.",
+              "terminal": "Ubuntu · Terminal C"
+            }
+          ]
         }
       },
       {
@@ -239,7 +256,16 @@
             9,
             26
           ],
-          "link": "stream"
+          "link": "stream",
+          "checks": [
+            {
+              "title": "Follow the loopback route",
+              "body": "A local route is enough to reach the engine from Ubuntu. The Mac needs the tunnel. Check the resolver, the chosen interface and the listener without capturing packets.",
+              "code": "dig +short localhost A\nip route get 127.0.0.1 | cut -d' ' -f1-4\nss -lnt 'sport = :8000'\ncurl -qfsS --noproxy '*' --max-time 5 http://127.0.0.1:8000/v1/models |\n  jq '.data[] | {id,max_model_len}'",
+              "after": "Look for the loopback device and a port bound to 127.0.0.1. Compare this with the same model alias on Mac port 18000. Packet capture is an optional extension for an isolated, authorized environment.",
+              "terminal": "Ubuntu · Terminal C"
+            }
+          ]
         }
       },
       {
@@ -268,13 +294,22 @@
           "predict": "What does a permission error from the Docker socket prove about the GPU?",
           "answer": "It only tells you that the client cannot use that daemon socket. Check host GPU visibility independently. Keep the socket permissions intact and use the host virtual environment for the inference labs.",
           "terminal": "Ubuntu",
-          "code": "nvidia-smi --query-gpu=name,memory.total --format=csv\ndocker --version\nsystemctl is-active docker\nif test -w /var/run/docker.sock; then\n  docker --host unix:///var/run/docker.sock version\nelse\n  echo 'Default socket unavailable. Continue with the host runtime.'\nfi",
-          "observe": "Separate the client version, daemon status and host GPU result. A version string alone cannot prove GPU access inside a container.",
+          "code": "nvidia-smi --query-gpu=name,memory.total --format=csv\ndocker --version\nsystemctl is-active docker\nif test -w /var/run/docker.sock; then\n  docker --host unix:///var/run/docker.sock version\nelse\n  echo 'Default socket unavailable. Use the Kubernetes check below.'\nfi",
+          "observe": "Separate client access, daemon status and GPU access. If the socket is unavailable, run the container check below with kubectl. Building a Docker image and testing GPU passthrough are optional extensions for a separately authorized Docker environment.",
           "practice": [
             10,
             24
           ],
-          "link": ""
+          "link": "",
+          "checks": [
+            {
+              "title": "Inspect a container without Docker access",
+              "body": "Use the small CPU web server already running in the study namespace. Compare the process, mount and user identities with the Ubuntu shell. The GPU remains with the host vLLM process.",
+              "code": "id -u\ncat /proc/1/comm\n\"$HOME/.local/bin/kubectl\" --context k3d-study -n study exec deploy/hello -- \\\n  sh -ec 'id -u; cat /proc/1/comm; test -r /www/index.html; grep \" /www \" /proc/self/mountinfo | cut -d\" \" -f5'\n\"$HOME/.local/bin/kubectl\" --context k3d-study -n study exec deploy/hello -- \\\n  wget -qO- http://hello.study.svc.cluster.local | grep -c '^hello from '",
+              "after": "Expect an unprivileged UID, httpd as PID 1, a /www mount and one matching response. This verifies container isolation and service discovery. It does not establish GPU access inside Docker. Leave socket permissions alone.",
+              "terminal": "Ubuntu · Terminal C"
+            }
+          ]
         }
       },
       {
@@ -319,7 +354,16 @@
             21,
             9
           ],
-          "link": ""
+          "link": "",
+          "checks": [
+            {
+              "title": "Cancel work without losing capacity",
+              "body": "When a worker is cancelled while it holds the only permit, can the next request start? Test a short admission timeout and a cancellation in an isolated event loop.",
+              "code": "python3 -I -B - <<'PY'\nimport asyncio\nasync def run():\n    gate = asyncio.BoundedSemaphore(1)\n    started = asyncio.Event()\n    active = 0\n    async def worker():\n        nonlocal active\n        async with gate:\n            active += 1\n            started.set()\n            try:\n                await asyncio.Event().wait()\n            finally:\n                active -= 1\n    task = asyncio.create_task(worker())\n    await started.wait()\n    try:\n        await asyncio.wait_for(gate.acquire(), 0.02)\n    except asyncio.TimeoutError:\n        print('Second request timed out')\n    else:\n        raise AssertionError('two owners')\n    task.cancel()\n    await asyncio.gather(task, return_exceptions=True)\n    await asyncio.wait_for(gate.acquire(), 1)\n    assert active == 0\n    gate.release()\n    print('Permit recovered')\nasyncio.run(run())\nPY",
+              "after": "The waiting request times out. Cancellation runs the finally block and exits the semaphore context. The active count is local to one event loop. A counter shared between threads would need separate synchronization.",
+              "terminal": "Ubuntu · Terminal C"
+            }
+          ]
         }
       },
       {
@@ -380,7 +424,16 @@
             19,
             27
           ],
-          "link": ""
+          "link": "",
+          "checks": [
+            {
+              "title": "Recover a lease after a crash",
+              "body": "Use a temporary SQLite database and two simulated workers. A commits a result and loses its reply. B can retry after lease expiry. The client sees uncertainty even though the database recorded the effect.",
+              "code": "python3 -I -B - <<'PY'\nimport sqlite3, tempfile\nfrom pathlib import Path\nwith tempfile.TemporaryDirectory() as folder:\n    path = Path(folder) / 'work.db'\n    a = sqlite3.connect(path)\n    a.executescript(\"\"\"\n        CREATE TABLE jobs(id INTEGER PRIMARY KEY, lease INTEGER, attempts INTEGER);\n        INSERT INTO jobs VALUES (1, 5, 1);\n        CREATE TABLE results(id INTEGER PRIMARY KEY);\n        UPDATE jobs SET lease=8 WHERE id=1;\n        INSERT INTO results VALUES (1);\n    \"\"\")\n    a.close()  # A disappears before acknowledging completion\n    b = sqlite3.connect(path)\n    for now in (6, 9):\n        with b:\n            got = b.execute('UPDATE jobs SET lease=?, attempts=attempts+1 '\n                            'WHERE id=1 AND lease<=? AND attempts<2',\n                            (now+5, now)).rowcount\n            if got:\n                b.execute('INSERT OR IGNORE INTO results VALUES (1)')\n            print('time', now, 'claimed', got)\n    assert b.execute('SELECT count(*) FROM results').fetchone()[0] == 1\n    b.close()\n    print('One durable result')\nPY",
+              "after": "The heartbeat extended A’s lease to eight. B can claim the job at nine and the primary key prevents a duplicate result. An external effect such as a payment would also need an idempotency contract with its recipient.",
+              "terminal": "Ubuntu · Terminal C"
+            }
+          ]
         }
       },
       {
@@ -419,15 +472,31 @@
           "predict": "If two replicas run on one physical machine, how many stay available after that machine fails?",
           "answer": "Neither replica survives loss of the shared host. Two processes can protect against a process failure without protecting against a machine failure.",
           "terminal": "Ubuntu",
-          "code": "\"$HOME/.local/bin/kubectl\" --context k3d-study -n study \\\n  get deployment,replicaset,pods,svc,endpointslice\n\"$HOME/.local/bin/kubectl\" --context k3d-study get nodes",
-          "observe": "Compare desired replicas, ready replicas and service endpoints. In this layout the hello application runs in Kubernetes and vLLM runs on the host. Count physical failure domains separately.",
+          "code": "(\nkstudy() { \"$HOME/.local/bin/kubectl\" --context k3d-study -n study \"$@\"; }\nkstudy get deployment,replicaset,pods,svc,endpointslice -o name\nkstudy get nodes -o json | jq '[.items[] | .status.conditions[] | select(.type==\"Ready\" and .status==\"True\")] | length'\n)",
+          "observe": "The final number counts ready nodes. Use the ready backend check below to compare desired replicas with available endpoints. The hello application runs in Kubernetes, while vLLM runs on the host.",
           "practice": [
             18,
             23,
             10
           ],
           "link": "observe",
-          "extra": "An autoscaler can compare observed backlog per ready worker to a target through a custom metrics adapter. If four workers each average 12 queued requests against a target of eight, a simple ratio suggests six replicas. Check startup time, spare devices and a stabilization window before acting."
+          "extra": "An autoscaler can compare observed backlog per ready worker to a target through a custom metrics adapter. If four workers each average 12 queued requests against a target of eight, a simple ratio suggests six replicas. Check startup time, spare devices and a stabilization window before acting.",
+          "checks": [
+            {
+              "title": "Count ready backends",
+              "body": "A Deployment tracks desired replicas. The Service routes to ready endpoints. Read both views, then make a request from inside the cluster.",
+              "code": "(\nkstudy() { \"$HOME/.local/bin/kubectl\" --context k3d-study -n study \"$@\"; }\nkstudy get deployment hello -o json |\n  jq '{desired:.spec.replicas,ready:.status.readyReplicas}'\nkstudy get endpointslice -l kubernetes.io/service-name=hello -o json |\n  jq '[.items[].endpoints[] | select(.conditions.ready)] | length'\nkstudy exec deploy/hello -- wget -qO- http://hello.study.svc.cluster.local |\n  grep -c '^hello from '\n)",
+              "after": "In a steady state expect two desired, two ready, two endpoints and one matching response. A forwarded connection stays with one selected pod. Separate in-cluster connections can land on different replicas.",
+              "terminal": "Ubuntu · Terminal C"
+            },
+            {
+              "title": "Optional recovery and rollback drill",
+              "body": "This creates a temporary one-replica copy with a unique label and no Service. It deletes only that copy’s pod, waits for replacement, rolls out a test environment variable and undoes the rollout. It removes the temporary Deployment on exit. Run only in this disposable study cluster, with the hello image already cached.",
+              "code": "(\nset -eu\nkstudy() { \"$HOME/.local/bin/kubectl\" --context k3d-study -n study \"$@\"; }\ntag=\"recovery-$(date +%s)-$$\"\ndemo=$(kstudy get deployment hello -o json |\n  jq --arg tag \"$tag\" '{\n    apiVersion:\"apps/v1\",kind:\"Deployment\",metadata:{name:$tag},\n    spec:{replicas:1,selector:{matchLabels:{app:$tag}},\n      template:{metadata:{labels:{app:$tag}},spec:.spec.template.spec}}\n  } | .spec.template.spec.containers[0].imagePullPolicy=\"Never\"' |\n  kstudy create -f - -o name)\ntest \"$demo\" = \"deployment.apps/$tag\"\ntrap 'kstudy delete \"$demo\" --ignore-not-found --wait=true --timeout=60s' EXIT\nkstudy rollout status \"$demo\" --timeout=45s\nold=$(kstudy get pod -l \"app=$tag\" -o name)\ntest -n \"$old\"\nkstudy delete \"$old\" --wait=true --timeout=45s\nkstudy rollout status \"$demo\" --timeout=45s\nnew=$(kstudy get pod -l \"app=$tag\" -o name)\ntest -n \"$new\" && test \"$new\" != \"$old\" && echo 'Replaced the test pod'\nkstudy set env \"$demo\" LAB_REVISION=trial\nkstudy rollout status \"$demo\" --timeout=45s\nkstudy rollout undo \"$demo\" --to-revision=1\nkstudy rollout status \"$demo\" --timeout=45s\nkstudy get \"$demo\" -o json | jq -e '[.spec.template.spec.containers[].env[]? | select(.name==\"LAB_REVISION\")] | length==0'\n)",
+              "after": "Expect a replacement, two successful rollouts, a true result after rollback and cleanup. The original hello pods keep serving. If SSH disconnects, inspect the study namespace and identify the temporary resource by its printed name before any cleanup.",
+              "terminal": "Ubuntu · Terminal C"
+            }
+          ]
         }
       },
       {
@@ -472,7 +541,16 @@
             20,
             18
           ],
-          "link": ""
+          "link": "",
+          "checks": [
+            {
+              "title": "Render a change without deploying it",
+              "body": "A versioned manifest lets you inspect a change before the cluster sees it. Reuse the lab image reference, validate a Compose service and render two versions of a small Helm chart in a temporary directory.",
+              "code": "(\nset -eu\nset -o pipefail\ntmp=$(mktemp -d)\ntrap 'rm -f \"$tmp/Chart.yaml\" \"$tmp/templates/scale.yaml\"; rmdir \"$tmp/templates\" \"$tmp\"' EXIT\nmkdir \"$tmp/templates\"\nimage=$(\"$HOME/.local/bin/kubectl\" --context k3d-study -n study \\\n  get deployment hello -o jsonpath='{.spec.template.spec.containers[0].image}')\nprintf 'services:\\n  web:\\n    image: \"%s\"\\n    command: [\"httpd\",\"-f\",\"-p\",\"8080\"]\\n' \"$image\" |\n  docker compose -f - config --quiet\nprintf 'apiVersion: v2\\nname: cpu-demo\\nversion: 0.1.0\\n' > \"$tmp/Chart.yaml\"\ncat > \"$tmp/templates/scale.yaml\" <<'YAML'\napiVersion: apps/v1\nkind: Deployment\nmetadata: {name: cpu-demo}\nspec:\n  replicas: {{ .Values.replicas }}\n  selector: {matchLabels: {app: cpu-demo}}\n  template:\n    metadata: {labels: {app: cpu-demo}}\n    spec:\n      containers:\n        - name: web\n          image: {{ .Values.image | quote }}\n          command: [\"httpd\", \"-f\", \"-p\", \"8080\"]\nYAML\nfor count in 2 3 2; do\n  \"$HOME/.local/bin/helm\" template demo \"$tmp\" \\\n    --set \"replicas=$count\" --set-string \"image=$image\" | grep 'replicas:'\ndone\n)",
+              "after": "Look for replica counts of 2, 3 and 2. Compose only validates configuration here. This chart is for local rendering. For a running cluster, keep the security settings and probes in the original lab manifest.",
+              "terminal": "Ubuntu · Terminal C"
+            }
+          ]
         }
       },
       {
@@ -527,7 +605,16 @@
             16,
             26
           ],
-          "link": "observe"
+          "link": "observe",
+          "checks": [
+            {
+              "title": "Check the instrument before reading the graph",
+              "body": "Verify target health, configuration and GPU signals. In Grafana, find the provisioned inference dashboard. A valid rule file and a working scrape answer different questions.",
+              "code": "cd \"$HOME/systems-lab\" &&\n./bin/promtool check config metrics/prometheus.yml &&\ncurl -qfsS --noproxy '*' http://127.0.0.1:3000/api/health | jq -r .database\ncurl -qfsS --noproxy '*' http://127.0.0.1:8080/metrics |\n  grep -E '^lab_gpu_(utilization_percent|memory_mib|power_watts) '\njq -r '.title, .panels[].title' \"$HOME/systems-lab/metrics/dashboards/lab.json\"\nvmstat 1 2\niostat -c 1 2 | sed '1d'",
+              "after": "Expect a healthy Grafana database and three numeric GPU readings. The dashboard file describes panels. Only a successful query with samples shows that the data is coming through.",
+              "terminal": "Ubuntu · Terminal C"
+            }
+          ]
         }
       },
       {
@@ -572,7 +659,16 @@
             17,
             19
           ],
-          "link": "observe"
+          "link": "observe",
+          "checks": [
+            {
+              "title": "Exercise the request SLO",
+              "body": "The installed host rules cover availability, disk and memory. Test a separate latency rule on synthetic counters. A backlog produces more late requests than the 5% allowance. No live alert is installed.",
+              "code": "(\nset -eu\ntmp=$(mktemp -d)\ntrap 'rm -f \"$tmp/rule.yml\" \"$tmp/check.yml\"; rmdir \"$tmp\"' EXIT\ncd \"$tmp\"\ncat > rule.yml <<'RULE'\ngroups:\n- name: lab\n  interval: 1m\n  rules:\n  - alert: TooManyLate\n    expr: rate(late_total[2m]) / rate(requests_total[2m]) > 0.05\n    for: 2m\nRULE\ncat > check.yml <<'TEST'\nrule_files: [rule.yml]\nevaluation_interval: 1m\ntests:\n- interval: 1m\n  input_series:\n  - series: requests_total\n    values: '0+100x6'\n  - series: late_total\n    values: '0 8 16 24 24 24 24'\n  alert_rule_test:\n  - eval_time: 1m\n    alertname: TooManyLate\n    exp_alerts: []\n  - eval_time: 3m\n    alertname: TooManyLate\n    exp_alerts: [{}]\n  - eval_time: 5m\n    alertname: TooManyLate\n    exp_alerts: []\nTEST\n\"$HOME/systems-lab/bin/promtool\" test rules check.yml\n)",
+              "after": "Expect SUCCESS. At one minute the condition is pending. At three it fires. At five the input has recovered. Distinguish the two-minute evaluation window from the two-minute persistence timer.",
+              "terminal": "Ubuntu · Terminal C"
+            }
+          ]
         }
       },
       {
@@ -606,8 +702,8 @@
           "predict": "One worker takes 120 ms per job. With arrivals 60 ms apart, how much does the fifth request wait?",
           "answer": "With one worker, no batching and an empty start, each new job waits an additional 60 ms. The fifth waits 240 ms before its own work begins. Try the same arrivals with two workers.",
           "terminal": "Mac · after downloading the simulator",
-          "code": "cd \"$HOME/Downloads\" &&\npython3 routing_lab.py --replay --gap 60 &&\npython3 routing_lab.py --replay --gap 45 --evicted",
-          "observe": "Get routing_lab.py from the replay lab. Compare p95 and deadline success. Repeat at 60 ms with eviction so you can isolate the effect of changing only the arrival gap. This is a local simulation.",
+          "code": "cd \"$HOME/Downloads\" &&\npython3 -I -B routing_lab.py --replay --gap 60 &&\npython3 -I -B routing_lab.py --replay --gap 45 --evicted",
+          "observe": "Download routing_lab.py above and compare p95 with deadline success. Repeat at 60 ms with eviction so you change only the arrival gap. For a bounded burst use the Ubuntu check below.",
           "practice": [
             19,
             6,
@@ -615,7 +711,16 @@
             12,
             36
           ],
-          "link": "replay"
+          "link": "replay",
+          "checks": [
+            {
+              "title": "Replay a burst with a finite waiting room",
+              "body": "Queue 1,024 synthetic arrivals in a local event loop. Eight tasks run and at most 256 wait. Try another queue capacity and compare the reported tail with the rejection count. This makes no HTTP requests.",
+              "code": "python3 -I -B - <<'PY'\nimport asyncio, math\nasync def burst(limit):\n    queue = asyncio.Queue(maxsize=limit)\n    completed = []\n    async def serve():\n        while True:\n            started = await queue.get()\n            await asyncio.sleep(.01)\n            completed.append((loop.time() - started) * 1000)\n            queue.task_done()\n    loop = asyncio.get_running_loop()\n    workers = [asyncio.create_task(serve()) for _ in range(8)]\n    for _ in workers:\n        queue.put_nowait(loop.time())\n    await asyncio.sleep(0)\n    dropped = 0\n    for _ in range(1024 - len(workers)):\n        try:\n            queue.put_nowait(loop.time())\n        except asyncio.QueueFull:\n            dropped += 1\n    await queue.join()\n    for task in workers:\n        task.cancel()\n    await asyncio.gather(*workers, return_exceptions=True)\n    completed.sort()\n    assert dropped + len(completed) == 1024\n    print('completed',len(completed),'rejected',dropped,\n          'p50/p95/p99 ms', [round(completed[math.ceil(len(completed)*p)-1],1)\n                             for p in (.50,.95,.99)])\nfor slots in (256, 512):\n    asyncio.run(burst(slots))\nPY",
+              "after": "Compare 264 completions with 520. Each task waits about 10 ms per simulated job, plus event-loop overhead. The browser model assumes 120 ms per job. Only the admission counts are directly comparable.",
+              "terminal": "Ubuntu · Terminal C"
+            }
+          ]
         }
       },
       {
@@ -678,7 +783,16 @@
             11
           ],
           "link": "",
-          "extra": "For a tiny network, take a weighted sum, add a bias and apply a nonlinear function. Stack these layers to form an MLP. Without the nonlinearities, consecutive affine layers could collapse into one. During training a gradient tells you how a small change to each weight affects the loss. A small step in the opposite direction can reduce it."
+          "extra": "For a tiny network, take a weighted sum, add a bias and apply a nonlinear function. Stack these layers to form an MLP. Without the nonlinearities, consecutive affine layers could collapse into one. During training a gradient tells you how a small change to each weight affects the loss. A small step in the opposite direction can reduce it.",
+          "checks": [
+            {
+              "title": "Inspect a real forward pass",
+              "body": "One vector of logits should exist for each position. Predict the first two dimensions for a single prompt. This loads only the existing model files into CPU memory. It uses no remote code or model downloads.",
+              "code": "cd \"$HOME/systems-lab\" && HF_HUB_OFFLINE=1 .venv/bin/python -I -B - <<'PY'\nimport torch\nfrom transformers import AutoModelForCausalLM, AutoTokenizer\ntorch.set_num_threads(4)\ntorch.manual_seed(7)\npath = 'models/qwen'\ntok = AutoTokenizer.from_pretrained(path, local_files_only=True)\nmodel = AutoModelForCausalLM.from_pretrained(\n    path, local_files_only=True, dtype=torch.float32).eval()\nx = tok('The capital of France is', return_tensors='pt').input_ids\nwith torch.inference_mode():\n    scores = model(x, use_cache=False).logits\n    assert scores.shape[:2] == x.shape\n    probs = scores[0, -1].softmax(dim=-1)\n    print('IDs', x.tolist(), 'logits', tuple(scores.shape))\n    print('Greedy', repr(tok.decode([int(probs.argmax())])))\n    print('Sample', repr(tok.decode(torch.multinomial(probs, 1).tolist())))\nPY",
+              "after": "Read the logits shape as batch, positions and vocabulary. Greedy selection and sampling can agree. Change the seed to test that distinction. This is a raw sequence, without the chat template used by the server.",
+              "terminal": "Ubuntu · Terminal C"
+            }
+          ]
         }
       },
       {
@@ -729,7 +843,16 @@
             4,
             29
           ],
-          "link": ""
+          "link": "",
+          "checks": [
+            {
+              "title": "Compare one matrix multiply",
+              "body": "The toolkit under /usr/local/cuda can differ from the shell default. Check the toolkit version, run the existing doubling probe, then time the same float32 inputs. Keep other GPU workloads idle.",
+              "code": "cd \"$HOME/systems-lab\" &&\n/usr/local/cuda/bin/nvcc --version &&\n./bin/probe &&\n.venv/bin/python -I -B - <<'PY'\nimport time, torch\ntorch.set_num_threads(4)\ntorch.manual_seed(7)\na = torch.randn(1024, 1024)\nfor device in ('cpu', 'cuda'):\n    x = a.to(device)\n    def sync():\n        if x.is_cuda:\n            torch.cuda.synchronize()\n    for _ in range(3):\n        y = x @ x.T\n    sync()\n    t = time.perf_counter()\n    for _ in range(20):\n        y = x @ x.T\n    sync()\n    ms = 1000 * (time.perf_counter() - t) / 20\n    print(device, round(ms, 3), 'ms', round(y[0,0].item(), 3))\nPY",
+              "after": "The tiny CUDA probe should return 42. The matrix results should agree to normal floating-point tolerance. Setup and device transfers fall outside the timed loop. A matrix multiply alone cannot predict streaming performance.",
+              "terminal": "Ubuntu · Terminal C"
+            }
+          ]
         }
       },
       {
@@ -780,17 +903,33 @@
           "question": "What can we keep when we append a token?",
           "reason": "A causal transformer cannot see future positions. Earlier keys and values stay valid when you append a token with the same model and context. Prefill processes the prompt, builds this key/value (KV) cache and supplies logits for the first prediction. Decode processes new tokens against the stored history. Reading that history still takes work.",
           "example": "With multi-head attention (MHA), each query head has its own K and V. Grouped-query attention (GQA) shares them within groups. Multi-query attention (MQA) shares one pair across all heads. Count the KV heads, then multiply by two tensors, layers, head width, bytes per value and stored tokens. Multi-head latent attention (MLA) compresses state and needs a different calculation.",
-          "predict": "With 32 layers, eight KV heads, width 128 and two bytes per value, what does a 4,096-token sequence require?",
-          "answer": "Each token uses 2 × 32 × 8 × 128 × 2 = 131,072 bytes. At 4,096 tokens that is 512 MiB. This assumes dense, full attention with no sharing. Sliding windows limit retained positions in relevant layers. KV quantization reduces bytes per value with precision and conversion costs.",
+          "predict": "The lab model has 24 layers, two KV heads and a width of 64 per head. At two bytes per value, what should a 4,096-token sequence require?",
+          "answer": "Every token stores K and V. The payload is 2 × 24 × 2 × 64 × 2 = 12,288 bytes, or 12 KiB. At 4,096 tokens that is 48 MiB. For comparison, a larger model with 32 layers, eight KV heads and width 128 uses 131,072 bytes per token and 512 MiB at the same length. Both assume full attention with no sharing. Sliding windows can limit retained positions. KV quantization saves bytes at a precision and conversion cost.",
           "terminal": "Ubuntu",
           "code": "cd \"$HOME/systems-lab\" && jq '{num_hidden_layers,hidden_size,num_attention_heads,num_key_value_heads}' models/qwen/config.json\ncurl -qfsS --noproxy '*' http://127.0.0.1:8000/v1/models | jq '.data[] | {id,max_model_len}'",
-          "observe": "Compute the head width and predict per-token memory. Compare with the calculator. Explain why reserved memory, cache blocks, weights and reusable prefixes complicate a comparison with total GPU memory.",
+          "observe": "Divide hidden size by query heads for this model’s head width. Compare your estimate with the memory calculator. Reserved pools and shared blocks can make total GPU allocation differ from a single sequence’s payload.",
           "practice": [
             3,
             28,
             30
           ],
-          "link": "memory"
+          "link": "memory",
+          "checks": [
+            {
+              "title": "Prove what the cache reuses",
+              "body": "At each length, run the whole sequence and then append just its last token to a saved prefix. Compare the final logits. The test uses local model files on the CPU so the running vLLM allocation stays intact.",
+              "code": "cd \"$HOME/systems-lab\" && HF_HUB_OFFLINE=1 .venv/bin/python -I -B - <<'PY'\nimport torch\nfrom transformers import AutoModelForCausalLM\ntorch.set_num_threads(4)\nmodel = AutoModelForCausalLM.from_pretrained(\n    'models/qwen', local_files_only=True, dtype=torch.float32).eval()\nwith torch.inference_mode():\n    for n in (32, 128):\n        x = torch.arange(1, n + 1).unsqueeze(0)\n        full = model(x, use_cache=False).logits[:, -1]\n        cache = model(x[:, :-1], use_cache=True).cache\n        assert cache.get_seq_length() == n - 1\n        step = model(x[:, -1:], cache=cache, use_cache=True)\n        last = step.logits[:, -1]\n        print('length', n, 'cache', step.cache.get_seq_length(),\n              'max error', float((full-last).abs().max()))\n        assert int(full.argmax()) == int(last.argmax())\nPY",
+              "after": "Both paths should predict the same next token. Tiny differences in logits are possible when the compute order changes. The CPU comparison uses 32-bit values. The serving estimate uses a 16-bit KV cache.",
+              "terminal": "Ubuntu · Terminal C"
+            },
+            {
+              "title": "Measure cross-request prefix hits",
+              "body": "A prompt can be too short for a whole cache block. Read the server’s block size and compare a new long prefix, the same prefix with a different ending and a different long prefix. This sends three direct requests with at most eight output tokens each. Run it when other clients are idle.",
+              "code": "cd \"$HOME/systems-lab\" && .venv/bin/python -I -B - <<'PY'\nfrom uuid import uuid4\nimport re, httpx\nwith httpx.Client(base_url='http://127.0.0.1:8000',\n                  trust_env=False, timeout=30) as client:\n    def metrics():\n        return client.get('/metrics').raise_for_status().text.splitlines()\n    def hits():\n        return sum(float(line.split()[-1]) for line in metrics()\n                   if line.startswith('vllm:prefix_cache_hits_total{'))\n    cfg = next(s for s in metrics() if s.startswith('vllm:cache_config_info{'))\n    print(re.findall(r'[{,](block_size|enable_prefix_caching)=\"([^\"]+)\"', cfg))\n    tag = uuid4().hex\n    before = hits()\n    for label, key in [('new', tag), ('repeat', tag), ('other', uuid4().hex)]:\n        text = key + ' blue' * 256 + ' Answer with one word. ' + label\n        r = client.post('/v1/chat/completions', json={\n            'model':'lab','messages':[{'role':'user','content':text}],\n            'max_tokens':8,'temperature':0})\n        prompt = r.raise_for_status().json()['usage']['prompt_tokens']\n        after = hits()\n        print(label, 'prompt', prompt, 'reused', int(after-before))\n        before = after\nPY",
+              "after": "The repeated prefix should have more reused tokens. The counters are global since startup. Subtract a baseline, and repeat on an idle service if unrelated traffic changed the counts. More hits alone do not prove lower latency.",
+              "terminal": "Ubuntu · Terminal C"
+            }
+          ]
         }
       },
       {
@@ -866,7 +1005,16 @@
             31,
             33
           ],
-          "link": ""
+          "link": "",
+          "checks": [
+            {
+              "title": "Compare fixed and continuous batching",
+              "body": "Two slots share four jobs with unequal output lengths. Refill one slot at each step, then force each pair to wait for its longest member. Also check a mixed prompt and one cancellation.",
+              "code": "python3 -I -B - <<'PY'\nlengths = [1, 6, 2, 4]\nfixed = sum(max(lengths[i:i+2]) for i in range(0,len(lengths),2))\nwaiting, active, steps = lengths.copy(), [], 0\nwhile waiting or active:\n    while waiting and len(active) < 2:\n        active.append(waiting.pop(0))\n    steps += 1\n    active = [n-1 for n in active if n > 1]\nprint('Fixed steps', fixed, 'continuous steps', steps)\ndef schedule(active, prompt, cap, free):\n    decode = min(active, cap, free)\n    return decode, min(prompt, cap-decode, free-decode)\nassert schedule(4, 20, 12, 12) == (4, 8)\nassert schedule(3, 20, 12, 12) == (3, 9)\nassert schedule(4, 20, 12, 0) == (0, 0)\nprint('Budget, cancellation and full pool checks passed')\nPY",
+              "after": "The fixed schedule takes ten steps and the continuous one takes seven. Each step here has the same cost. The simplified scheduler treats one token as one free slot. Real allocation happens in blocks.",
+              "terminal": "Ubuntu · Terminal C"
+            }
+          ]
         }
       },
       {
@@ -916,7 +1064,7 @@
           "answer": "It exposes the completed response. Use a streaming client to time first content and inspect server metrics to separate queueing from generation. Headers, empty events and chunks containing several tokens complicate interpretation.",
           "terminal": "Ubuntu",
           "code": "cd \"$HOME/systems-lab\" &&\n./bin/lab status &&\ngrep -nE 'concurrency|perf_counter|elapsed|output_tokens' benchmark.py",
-          "observe": "Inspect the workload before running it. The optional ./bin/lab bench command sends a warmup and two groups of 20 requests through the gateway and writes a report. Use the first-token probe for a single direct stream.",
+          "observe": "Check the workload before generating traffic. For one direct stream, use the first-token lab. For the full comparison use the gateway benchmark below.",
           "practice": [
             13,
             17,
@@ -924,7 +1072,16 @@
             34
           ],
           "link": "stream",
-          "extra": "Before optimizing, define a small quality test with expected answers and a scoring rule. A service can appear faster by truncating answers or failing difficult prompts. Report quality alongside p50, p95 and p99, the sample size and the fraction that met the deadline. Very small samples give unstable tail estimates."
+          "extra": "Before optimizing, define a small quality test with expected answers and a scoring rule. A service can appear faster by truncating answers or failing difficult prompts. Report quality alongside p50, p95 and p99, the sample size and the fraction that met the deadline. Very small samples give unstable tail estimates.",
+          "checks": [
+            {
+              "title": "Benchmark the existing gateway",
+              "body": "This runs 41 short requests and writes a timestamped report in the private results folder. Check that the GPU is idle and the queue is empty first. Use this only for the lab model.",
+              "code": "cd \"$HOME/systems-lab\" &&\n./bin/lab bench &&\n.venv/bin/python -I -B - <<'PY'\nimport json, math, statistics\nfrom pathlib import Path\npath = max(Path('results').glob('*.json'), key=lambda p: p.stat().st_mtime_ns)\nfor row in json.loads(path.read_text()):\n    times = sorted(row['latencies_ms'])\n    print('Concurrency', row['concurrency'], 'n', len(times),\n          'median ms', round(statistics.median(times), 2),\n          'p95 ms', times[math.ceil(.95 * len(times)) - 1],\n          'p99 ms', times[math.ceil(.99 * len(times)) - 1],\n          'output tokens/s', row['output_tokens_per_second'])\nPY",
+              "after": "Compare 20 completions at each concurrency. These are end-to-end times after the client acquires a slot. The p99 here is the maximum of only 20 samples. Use the direct stream probe for first content and repeat with reversed order before attributing a difference to batching.",
+              "terminal": "Ubuntu · Terminal C"
+            }
+          ]
         }
       },
       {
@@ -998,8 +1155,8 @@
           "predict": "What if the router missed an eviction, or a peer failed after returning half a stream?",
           "answer": "Recompute missing state or choose another healthy worker before output starts. After some output is visible, silent retry can duplicate text. Define an explicit recovery contract, release capacity, and compare deadline success and fairness across tenants.",
           "terminal": "Mac · after downloading the simulator",
-          "code": "cd \"$HOME/Downloads\" &&\npython3 routing_lab.py --wait 40 &&\npython3 routing_lab.py --wait 100 &&\npython3 routing_lab.py --wait 40 --evicted",
-          "observe": "Download the routing simulator from the replay lab. Record one case where routing by cache alone loses. Draw the control plane separately from the path of a request. Model extra replicas as simulations on a single GPU.",
+          "code": "cd \"$HOME/Downloads\" &&\npython3 -I -B routing_lab.py --wait 40 &&\npython3 -I -B routing_lab.py --wait 100 &&\npython3 -I -B routing_lab.py --wait 40 --evicted",
+          "observe": "Download routing_lab.py above. Record a case where routing by cache alone loses. Draw the control plane separately from the request path. Use the real gateway check below and model any additional replicas on paper.",
           "practice": [
             7,
             8,
@@ -1010,14 +1167,23 @@
             35
           ],
           "link": "route",
-          "extra": "Tensor parallelism splits a layer across devices that exchange intermediate results. A collective can stall when one rank misses the call. Prefill/decode disaggregation instead separates prompt work from generation and must transfer the KV state. Adding cold replicas also takes time to load weights. Plan for queue growth during that delay and set per-tenant admission limits."
+          "extra": "Tensor parallelism splits a layer across devices that exchange intermediate results. A collective can stall when one rank misses the call. Prefill/decode disaggregation instead separates prompt work from generation and must transfer the KV state. Adding cold replicas also takes time to load weights. Plan for queue growth during that delay and set per-tenant admission limits.",
+          "checks": [
+            {
+              "title": "Compare the gateway with the engine",
+              "body": "A route can be reachable and still reject a particular request. Query both health endpoints, send the same tiny non-streaming job down both paths and request streaming from the teaching gateway. The last request deliberately produces one client error.",
+              "code": "cd \"$HOME/systems-lab\" && .venv/bin/python -I -B - <<'PY'\nimport httpx, time\npayload = dict(model='lab',temperature=0,max_tokens=8,\n               messages=[dict(role='user',content='Count from one to four.')])\nfor port in (8000, 8080):\n    with httpx.Client(base_url=f'http://127.0.0.1:{port}',\n                      trust_env=False,timeout=30) as c:\n        c.get('/health').raise_for_status()\n        t = time.perf_counter()\n        r = c.post('/v1/chat/completions',json=payload).raise_for_status()\n        print(port,'ms',round(1000*(time.perf_counter()-t),1),\n              'tokens',r.json()['usage']['completion_tokens'])\n        if port == 8080:\n            r = c.post('/v1/chat/completions',json=dict(payload,stream=True))\n            print('Gateway streaming status',r.status_code)\n            assert r.status_code == 400\nPY",
+              "after": "Both ports support complete responses. This gateway deliberately rejects streaming with HTTP 400. Use port 8000 for streaming. Two requests cannot establish the overhead of a gateway. Compare repeated trials before drawing that conclusion.",
+              "terminal": "Ubuntu · Terminal C"
+            }
+          ]
         }
       }
     ]
   },
   "labs": {
     "title": "Experiments",
-    "description": "Each experiment starts with a prediction and a command. Record observations here. Keep account names, keys and private addresses out of notes.",
+    "description": "Select an experiment to see its commands and record a result. Ubuntu commands run in Terminal C after connecting. Keep account names, keys, raw logs and private addresses out of notes.",
     "notePlaceholder": "Commands, measurements, results, failure case..."
   },
   "interview": {

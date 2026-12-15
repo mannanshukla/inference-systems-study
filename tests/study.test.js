@@ -33,9 +33,12 @@ test('original storage indices stay aligned with their lessons and interview pro
 });
 
 test('every session, lab step, simulation and download resolves', () => {
-  assert.equal(workbook.weeks.length, 10);
+  assert.equal(workbook.units.length, 10);
   const routes = new Set(['#stories','#setup']);
-  lessons.forEach(l => routes.add('#lesson/' + l.id));
+  lessons.forEach(l => {
+    routes.add('#lesson/' + l.id);
+    routes.add('#lab/' + l.id);
+  });
   questions.forEach(q => routes.add('#question/' + q.id));
   const blocks = [];
   for (const [key,path] of Object.entries(workbook.paths)) {
@@ -48,18 +51,61 @@ test('every session, lab step, simulation and download resolves', () => {
     }
   }
   const simulations = vm.runInNewContext(file('experiments.js') + '\nObject.keys(examples)');
-  for (const week of workbook.weeks) {
-    assert.equal(week.sessions.length, 5);
-    for (const [, , link] of week.sessions) assert.ok(routes.has(link), link);
-    blocks.push(...(week.blocks || []));
+  for (const unit of workbook.units) {
+    assert.equal(unit.sessions.length, 5);
+    assert.ok(unit.question && unit.outcome);
+    for (const n of unit.lessons) assert.equal(lessons[n - 1].id,n);
+    for (const n of unit.questions) assert.equal(questions[n - 1].id,n);
+    for (const link of unit.practice) assert.ok(routes.has(link),link);
+    for (const [, , link] of unit.sessions) assert.ok(routes.has(link), link);
+    blocks.push(...(unit.blocks || []));
   }
-  for (const {experiment} of [...workbook.weeks, ...Object.values(workbook.paths).flatMap(p => p.units)]) {
+  assert.deepEqual(new Set(workbook.units.flatMap(u => u.lessons)),new Set(lessons.map(l => l.id)));
+  for (const {experiment} of [...workbook.units, ...Object.values(workbook.paths).flatMap(p => p.units)]) {
     if (experiment) assert.ok(['connection','stream',...simulations].includes(experiment),experiment);
   }
   for (const block of blocks) {
     if (block.download) assert.ok(statSync(join(site,'tools',block.download)).size > 0);
     for (const [url] of block.links || []) assert.ok(routes.has(url), url);
   }
+});
+
+test('task progress still resumes the first incomplete unit across all 50 saved slots', () => {
+  const saved = [];
+  const plan = vm.runInNewContext(file('workbench.js') + '\n({unitsComplete,nextStudyIndex,pathTotal})',
+    { workbook, indices: key => key === 'sys-path-plan' ? saved : [] });
+  assert.equal(plan.pathTotal('plan'), 50);
+  for (let i=0; i<50; i++) {
+    assert.equal(plan.nextStudyIndex(), Math.floor(i/5));
+    assert.equal(plan.unitsComplete(), Math.floor(i/5));
+    saved.push(i);
+  }
+  assert.equal(plan.nextStudyIndex(), -1);
+  assert.equal(plan.unitsComplete(), 10);
+  saved.splice(8,1);
+  assert.equal(plan.nextStudyIndex(), 1);
+  assert.equal(plan.unitsComplete(), 9);
+});
+
+test('all workstation snippets parse without executing lab commands', () => {
+  const snippets = library.workstation.commands.map(c => c.code);
+  for (const {guide} of lessons) {
+    assert.ok(guide.checks.length);
+    snippets.push(guide.code,...guide.checks.map(c => c.code));
+  }
+  const pages = [...workbook.units, ...Object.values(workbook.paths).flatMap(p => p.units)];
+  for (const page of pages) for (const block of page.blocks || []) {
+    for (const [label,code] of block.commands || []) if (!label.startsWith('PromQL')) snippets.push(code);
+  }
+  const python = [];
+  for (const input of snippets) {
+    assert.ok(input.trim());
+    execFileSync('bash',['-n'],{input});
+    for (const match of input.matchAll(/<<'PY'\n([\s\S]*?)\nPY(?:\n|$)/g)) python.push(match[1]);
+  }
+  assert.ok(python.length >= 10);
+  execFileSync('python3',['-I','-B','-c','import ast,json,sys; list(map(ast.parse,json.load(sys.stdin)))'],
+    { input: JSON.stringify(python) });
 });
 
 test('reported hits and actual first-token time can diverge', () => {

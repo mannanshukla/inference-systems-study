@@ -6,9 +6,10 @@ A self-paced workspace for infrastructure, site reliability engineering and GPU 
 
 ## Where to start
 
+- [Study plan](https://inference-systems-study.spwt.app/#plan) is the main route. Each of the ten self-paced units connects lessons, workstation checks, five tasks and an oral review. The units build toward a reproducible benchmark. The original pacing notes are available under the unit list.
 - [First-token lab](https://inference-systems-study.spwt.app/#first-token) follows one request through a routing decision, a private SSH tunnel, a streaming client, a KV cache estimate, monitoring and a replay. You can run the simulations without a GPU.
 - [vLLM internals](https://inference-systems-study.spwt.app/#internals) links four experiments to versioned source code and tests for scheduling, speculative decoding, cache management and multi-host routing.
-- [10-week plan](https://inference-systems-study.spwt.app/#plan) turns 50 half-hour sessions into a reproducible benchmark. Its schedule is inspired by [Time to First Token](https://github.com/patchy631/time-to-first-token). The original study schedules remain on the overview.
+- [Lab notebook](https://inference-systems-study.spwt.app/#labs) includes runnable checks for every lesson. The main path uses the existing host engine and CPU Kubernetes deployment. A second GPU engine, desktop clients and Docker daemon access are optional.
 
 The terminal examples assume a Mac client and a private Ubuntu lab. Check the prerequisites in [Connect](https://inference-systems-study.spwt.app/#first-token/connect) before using them. Enter destinations only in your terminal. Keep notes free of credentials, private prompts, network details and raw logs.
 
@@ -28,7 +29,7 @@ Run `node --test tests/study.test.js` with Node.js 20+ and Python 3 to check cou
 
 - [site/](site/) contains the files deployed to Spawnpoint. Use this directory as the static site root.
 - [site/library.json](site/library.json) holds the lessons, resources, experiments, interview checkpoints, setup guide, and story prompts.
-- [site/workbench.json](site/workbench.json) holds the two guided paths and ten weekly plans. [site/models.js](site/models.js) contains the deterministic calculations.
+- [site/workbench.json](site/workbench.json) holds the two guided paths and ten study units. [site/models.js](site/models.js) contains the deterministic calculations.
 - [site/tools/](site/tools/) contains a Python routing simulator, a loopback streaming probe and a blank report template. The browser simulations generate no traffic.
 - [original/index.html](original/index.html) preserves the single-page version from before the redesign.
 - [Curriculum and interaction inventory](docs/curriculum-and-interactions.json) records the original content, controls, and storage keys.
@@ -48,4 +49,4 @@ Run the workflow manually on `main` to verify the new token before revoking the 
 
 ## Saved progress
 
-The browser stores mastery, checklists, interview ratings and notes in local storage for each origin. The live site and a local preview have separate progress. Keep existing lesson, question, setup, story, path and session indices stable so saved entries continue to match their prompts. Each weekly plan uses five consecutive session indices.
+The browser stores mastery, checklists, interview ratings and notes in local storage for each origin. The live site and a local preview have separate progress. Keep existing lesson, question, setup, story, path and task indices stable. Each unit retains the five consecutive task indices and `sys-week-*` evidence key from the original [Time to First Token](https://github.com/patchy631/time-to-first-token) inspired schedule.

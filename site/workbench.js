@@ -43,7 +43,10 @@ function lessonExperiment(lesson, isLab) {
     ${prose(g.predict)}${fold('Check your reasoning',prose(g.answer))}
     <h3 class="subheading">Test it</h3>${links.length ? `<div class="study-links">${links.join('')}</div>` : ''}
     ${snippet(g.terminal,g.code)}${prose(g.observe)}
-    <h3 class="subheading">Full experiment</h3>${prose(lesson.experiment)}
+    <h3 class="subheading">Workstation checks</h3>
+    <p class="muted">Run these in the Ubuntu shell from the connection lab. Read each command before running it.</p>
+    ${g.checks.map((b,i) => `<details class="inline-notes check-guide"${isLab && i === 0 ? ' open' : ''}><summary>${icon('terminal')}${esc(b.title)}${icon('down')}</summary>${prose(b.body)}${snippet(b.terminal,b.code)}${prose(b.after)}</details>`).join('')}
+    ${fold('Optional extension',prose(lesson.experiment))}
     ${isLab ? notes : fold('Lab notes', notes)}</article>`;
 }
 
@@ -66,11 +69,11 @@ function unitBlock(b) {
     ${b.links ? `<div class="study-links">${b.links.map(([url,label]) => textLink(url,label)).join('')}</div>` : ''}</section>`;
 }
 
-const pathTotal = key => key === 'plan' ? workbook.weeks.reduce((n, w) => n + w.sessions.length, 0) : workbook.paths[key].units.length;
+const pathTotal = key => key === 'plan' ? workbook.units.reduce((n, w) => n + w.sessions.length, 0) : workbook.paths[key].units.length;
 const pathDone = key => indices('sys-path-' + key, pathTotal(key));
 function pathMeter(key) {
   const total = pathTotal(key), count = pathDone(key).length;
-  return `<div class="path-meter">${bar(count,total)}<span class="mono">${count} / ${total} ${key === 'plan' ? 'sessions' : 'complete'}</span></div>`;
+  return `<div class="path-meter">${bar(count,total)}<span class="mono">${count} / ${total} ${key === 'plan' ? 'tasks' : 'complete'}</span></div>`;
 }
 function pathMark(key, index, text) {
   return `<label class="check-row mastery"><input type="checkbox" data-path="${key}" data-index="${index}" ${pathDone(key).includes(index) ? 'checked' : ''}><span>${esc(text)}</span></label>`;
@@ -80,10 +83,11 @@ function syncPath() {
   if (!$('#path-total')) return;
   const done = pathDone(key);
   $('#path-total').innerHTML = pathMeter(key);
+  if ($('#unit-status')) $('#unit-status').textContent = unitStatus(Number(route.arg) - 1,done);
   main.querySelectorAll('[data-path]').forEach(el => { el.checked = done.includes(Number(el.dataset.index)); });
   main.querySelectorAll('[data-part]').forEach(el => {
     const i = Number(el.dataset.part);
-    const complete = key === 'plan' ? workbook.weeks[i].sessions.every((_, n) => done.includes(i * 5 + n)) : done.includes(i);
+    const complete = key === 'plan' ? completedTasks(i,done) === 5 : done.includes(i);
     el.classList.toggle('completed', complete);
     el.querySelector('.path-tick').innerHTML = complete ? icon('check') : '';
   });
@@ -95,12 +99,13 @@ function markStep(input) {
   else done.delete(index);
   write('sys-path-' + key, [...done].sort((a,b) => a - b));
   syncPath();
+  if (key === 'plan') paintRail();
   announce(`${done.size} of ${pathTotal(key)} complete.`);
 }
 function pathNav(key, items, current) {
-  return `<div class="path-header"><span class="cap-label">${icon(key === 'plan' ? 'calendar' : key === 'internals' ? 'layers' : 'terminal')}${esc(sectionLabels[key])}</span><div id="path-total">${pathMeter(key)}</div></div>
+  return `<div class="path-header"><span class="cap-label">${icon(key === 'plan' ? 'layers' : key === 'internals' ? 'inference' : 'terminal')}${esc(sectionLabels[key])}</span><div id="path-total">${pathMeter(key)}</div></div>
     <nav class="path-nav ${key}" aria-label="${esc(sectionLabels[key])} sections">${items.map(([id,label],i) =>
-      `<a href="#${key}/${id}" data-part="${i}" ${i === current ? 'aria-current="step"' : ''} ${key === 'plan' ? `aria-label="Week ${id}" title="${esc(workbook.weeks[i].title)}"` : ''}><span class="path-tick"></span>${esc(label)}</a>`).join('')}</nav>`;
+      `<a href="#${key}/${id}" data-part="${i}" ${i === current ? 'aria-current="step"' : ''} ${key === 'plan' ? `aria-label="Unit ${id}" title="${esc(workbook.units[i].title)}"` : ''}><span class="path-tick"></span>${esc(label)}</a>`).join('')}</nav>`;
 }
 function pathNeighbors(items, index) {
   return `<nav class="neighbors" aria-label="Continue studying">${[index - 1,index + 1].filter(i => items[i]).map(i =>
@@ -109,7 +114,7 @@ function pathNeighbors(items, index) {
 function unitPage(key, index) {
   const path = workbook.paths[key], u = path.units[index];
   const neighbors = path.units.map(item => ['#' + key + '/' + item.id, item.title]);
-  neighbors.push(key === 'first-token' ? ['#internals','Explore vLLM internals'] : ['#plan','Build a benchmark in 10 weeks']);
+  neighbors.push(key === 'first-token' ? ['#internals','Explore vLLM internals'] : ['#plan','See the study plan']);
   return `<div class="reading">
     ${pathNav(key,path.units.map(item => [item.id,item.label]),index)}
     ${pageHead(u.title,u.intro,`<div class="lesson-meta">${mono(path.subtitle)}<i></i>Step ${index + 1} of ${path.units.length}</div>`)}
@@ -118,33 +123,114 @@ function unitPage(key, index) {
     <section class="surface reading-block"><div class="block-heading">${iconTile('target','green',true)}<h2>Check your understanding</h2></div>
     ${prose(u.proof)}<div class="study-links">${textLink('#lesson/' + u.lesson, lessons[u.lesson-1].title)}${textLink('#question/' + u.q,'Rehearse an answer')}</div>
     ${fold('Lab notes',noteBox('sys-unit-' + key + '-' + index,'Evidence and next steps','Record your prediction and what changed. Leave out private details.'))}
-    ${pathMark(key,index,'I can explain this result')}</section>${pathNeighbors(neighbors,index)}</div>`;
+    ${pathMark(key,index,'I can explain this result')}</section>${route.unit ? '' : pathNeighbors(neighbors,index)}</div>`;
 }
 
 function destinationName(hash) {
   const [view, arg] = hash.slice(1).split('/');
+  if (view === 'lab') return 'Lab ' + pad(arg) + ' · ' + lessons[Number(arg) - 1].title;
   if (view === 'lesson') return lessons[Number(arg) - 1].title;
   if (view === 'question') return 'Practice question ' + arg;
   if (workbook.paths[view]) return workbook.paths[view].units.find(u => u.id === arg).title;
   return sectionLabels[view];
 }
 
-function studyWeek(index) {
-  const w = workbook.weeks[index];
-  const nav = workbook.weeks.map((week,i) => ['#plan/' + (i+1), week.title]);
-  nav.push(['#progress','Review your progress']);
+// Task indices and the original note keys remain stable for returning learners.
+function completedTasks(index, done = pathDone('plan')) {
+  return workbook.units[index].sessions.filter((_,i) => done.includes(index * 5 + i)).length;
+}
+function unitStatus(index, done) {
+  const count = completedTasks(index, done);
+  return count === 5 ? 'Complete' : count + ' / 5 tasks';
+}
+function unitsComplete() {
+  const done = pathDone('plan');
+  return workbook.units.filter((_,i) => completedTasks(i,done) === 5).length;
+}
+function nextStudyIndex() {
+  const done = pathDone('plan');
+  return workbook.units.findIndex((_,i) => completedTasks(i,done) < 5);
+}
+function studyPrompt() {
+  return `<aside class="lab-prompt">${icon('layers')}<span>Want a sequence to follow? ${textLink('#plan','Follow the study plan')}</span></aside>`;
+}
+function returnToUnit(bottom) {
+  const i = route.unit - 1;
+  const label = 'Unit ' + pad(route.unit) + ' · ' + workbook.units[i].title;
+  return bottom ? `<div class="return-line">${buttonLink('#plan/' + route.unit,'Return to ' + label,'layers',true)}</div>` :
+    `<div class="unit-return">${icon('layers')}${textLink('#plan/' + route.unit,label)}</div>`;
+}
+function relatedUnit(id) {
+  if (route.unit) return '';
+  const i = workbook.units.findIndex(u => u.lessons.includes(id));
+  if (i < 0) return '';
+  return `<div class="unit-return">${icon('layers')}${textLink('#plan/' + (i+1),'Unit ' + pad(i+1) + ' · ' + workbook.units[i].title)}</div>`;
+}
+
+function studyResume() {
+  const index = nextStudyIndex(), done = pathDone('plan');
+  const unit = workbook.units[index];
+  const next = unit?.sessions.find((_,i) => !done.includes(index * 5 + i));
+  const lesson = nextLesson();
+  return `<article class="surface resume-card">
+    <div class="path-header"><span class="cap-label">${icon('layers')}${unit ? 'Unit ' + pad(index+1) + ' of ' + workbook.units.length : 'Study plan complete'}</span>
+    ${mono(done.length + ' / ' + pathTotal('plan') + ' tasks')}</div>
+    ${bar(done.length,pathTotal('plan'))}
+    <h2>${esc(unit ? unit.title : 'Review your benchmark')}</h2>
+    <p>${esc(unit ? unit.question : 'Explain the result, the strongest counterexample and the next experiment.')}</p>
+    ${unit ? `<div class="up-next"><span>Next task</span>${esc(next[0])}</div>` : ''}
+    <div class="study-links">${buttonLink('#plan/' + (unit ? index+1 : workbook.units.length),unit ? done.length ? 'Continue unit' : 'Start unit 1' : 'Open report','play')}
+      ${read(keys.recent,0) ? textLink('#lesson/' + lesson.id, 'Resume lesson ' + pad(lesson.id)) : textLink('#first-token/connect','Connect to the lab')}</div>
+    </article>`;
+}
+
+function unitList(current = -1) {
+  const done = pathDone('plan');
+  return `<nav class="unit-list list-surface" aria-label="Study plan units">${workbook.units.map((unit,i) =>
+    `<a class="unit-row${completedTasks(i,done) === 5 ? ' completed' : ''}" href="#plan/${i+1}" ${i === current ? 'aria-current="step"' : ''}>
+       <span class="unit-number">${pad(i+1)}</span><span class="row-copy"><strong>${esc(unit.title)}</strong><span>${esc(unit.question)}</span></span>
+       <span class="task-count">${unitStatus(i,done)}</span>${icon('chevron')}</a>`).join('')}</nav>`;
+}
+function studyIndex() {
   return `<div class="reading">
-    ${pathNav('plan',workbook.weeks.map((week,i) => [i+1,pad(i+1)]),index)}
-    ${pageHead(w.title,w.goal,`<div class="lesson-meta">${mono(`Week ${pad(index+1)} / 10`)}<i></i>5 sessions · 30 min each</div>`)}
-    ${index === 0 ? `<p class="plan-intro">Build one inference service and a reproducible benchmark. Each day, spend five minutes predicting, twenty testing and five recording the evidence. ${textLink('#plan/10','Preview the final report')}</p>` : ''}
-    ${fold('Browse all 10 weeks',workbook.weeks.map((week,i) => `<a class="resource-row" href="#plan/${i+1}"><span><strong>${pad(i+1)} · ${esc(week.title)}</strong></span>${icon('chevron')}</a>`).join(''))}
-    ${experimentPanel(w.experiment)}
-    <section class="surface reading-block sessions"><h2>This week</h2>
-    ${w.sessions.map(([title,body,hash],i) => `<article class="session-row"><span class="row-number">${pad(index * 5 + i + 1)}</span>
-      <div><h3>${esc(title)}</h3>${prose(body)}${textLink(hash,destinationName(hash))}</div>
+    ${pageHead('Study plan','Follow one request from your terminal to the GPU, then turn the evidence into a reproducible benchmark. Work at your own pace. Each unit has five tasks and one result to explain.',`<div class="lesson-meta">${icon('layers')}10 units <i></i> 16 lessons <i></i> 50 tasks</div>`)}
+    ${studyResume()}
+    <section class="page-section">${sectionHead('All units',textLink('#progress',unitsComplete() + ' of ' + workbook.units.length + ' complete'))}
+    ${unitList()}</section>
+    <section class="surface reading-block">${prose('Use the units as your route. The curriculum and notebook are organized by topic for reference. A unit is complete when you check all five tasks. Lesson mastery, lab checks and interview ratings stay independent.')}
+    ${fold('Original pacing notes',`<p class="muted">The earlier calendars are retained for reference. Follow the unit order above for the current course.</p><div class="plan-surface"><div class="plan-tabs" role="tablist" aria-label="Study schedule">${course.overview.studyPlan.map((plan, i) => `<button type="button" role="tab" id="plan-tab-${i}" aria-controls="plan-panel-${i}" aria-selected="${i === selectedPlan}" tabindex="${i === selectedPlan ? 0 : -1}" data-plan="${i}">${esc(i === 2 ? 'Daily session' : plan.title)}</button>`).join('')}</div>
+        ${course.overview.studyPlan.map((plan, i) => `<div class="plan-panel" id="plan-panel-${i}" role="tabpanel" tabindex="0" aria-labelledby="plan-tab-${i}" ${i === selectedPlan ? '' : 'hidden'}>${i === 2 ? `<h3>${esc(plan.title)}</h3>` : ''}${planContent(plan, i)}</div>`).join('')}</div>`)}</section>
+    <p class="plan-credit">Exercises adapted for Systems Lab. The original schedule was inspired by <a class="text-link" target="_blank" rel="noopener noreferrer" href="https://github.com/patchy631/time-to-first-token">Time to First Token ${icon('link')}</a>.</p></div>`;
+}
+
+function studyUnit(index) {
+  const u = workbook.units[index], number = index+1;
+  const through = hash => hash + '?unit=' + number;
+  const nav = workbook.units.map((unit,i) => ['#plan/' + (i+1), 'Unit ' + pad(i+1) + ' · ' + unit.title]);
+  nav.push(['#progress','Review your progress']);
+  const reading = u.lessons.map(id => `<a href="${through('#lesson/' + id)}"><span>${pad(id)}</span>${esc(lessons[id-1].title)}${icon(mastered().includes(id-1) ? 'circleCheck' : 'chevron')}</a>`);
+  const labs = u.practice.map(hash => `<a href="${through(hash)}">${icon('terminal')}${esc(destinationName(hash))}${icon('chevron')}</a>`);
+  return `<div class="reading">
+    ${pathNav('plan',workbook.units.map((unit,i) => [i+1,pad(i+1)]),index)}
+    ${pageHead(u.title,u.goal,`<div class="lesson-meta">${textLink('#plan','All units')}<i></i>${mono(`Unit ${pad(number)} / ${workbook.units.length}`)}<i></i><span id="unit-status">${unitStatus(index)}</span></div>`)}
+    <section class="surface reading-block unit-brief">
+      <div class="block-heading">${iconTile('target','violet',true)}<h2>${esc(u.question)}</h2></div>
+      ${prose(u.outcome)}
+      <div class="unit-sources"><div><h3>Lessons</h3>${reading.join('')}</div>
+      <div><h3>Hands-on work</h3>${labs.join('')}</div></div>
+    </section>
+    ${index === 0 ? `<aside class="lab-prompt">${icon('terminal')}<span>Using an existing workstation? ${textLink(through('#first-token/connect'),'Check the services and open the tunnel')} before running Ubuntu commands. Keep the three terminals open.</span></aside>` : ''}
+    ${experimentPanel(u.experiment)}
+    <section class="surface reading-block sessions"><h2>Work through the unit</h2>
+    ${u.sessions.map(([title,body,hash],i) => `<article class="session-row"><span class="row-number">${pad(i+1)}</span>
+      <div><h3>${esc(title)}</h3>${prose(body)}${textLink(through(hash),destinationName(hash))}</div>
       ${pathMark('plan',index * 5 + i, 'Complete ' + title)}</article>`).join('')}</section>
-    ${(w.blocks || []).map(unitBlock).join('')}${sources(w.resources,'Tools and references')}
-    <section class="surface reading-block">${noteBox('sys-week-' + index,`Week ${index+1} evidence`,'Record one prediction, one observation and one limitation. Leave out private details.')}</section>
+    ${(u.blocks || []).map(unitBlock).join('')}${sources(u.resources,'Tools and references')}
+    <section class="surface reading-block">
+      ${noteBox('sys-week-' + index,`Unit ${pad(number)} evidence`,'Write your prediction, one observation and a limitation. Leave out private details.')}
+      <h3 class="subheading">Explain it without notes</h3>
+      ${u.questions.map(n=>`<a class="resource-row" href="${through('#question/'+n)}"><span><strong>${esc(questions[n-1].question)}</strong></span>${icon('chevron')}</a>`).join('')}
+    </section>
     ${pathNeighbors(nav,index)}
-    <p class="plan-credit">The 10-week format draws on <a class="text-link" href="https://github.com/patchy631/time-to-first-token" target="_blank" rel="noopener noreferrer">Time to First Token ${icon('link')}</a>. These exercises use the Systems Lab workstation and simulators.</p></div>`;
+    <div class="return-line">${textLink('#plan','View the full study plan')}</div></div>`;
 }

@@ -49,7 +49,7 @@
           "blocks": [
             {
               "title": "Check the starting point",
-              "body": "This path assumes the Systems Lab layout with a private Ubuntu host, vLLM serving a model called lab, a teaching gateway and local monitoring. Already have it? Check its status before installing anything. Starting from scratch? Use the setup checklist or try Replay without a GPU.",
+              "body": "These steps use a Mac, Python 3, an existing Ubuntu lab in ~/systems-lab, a model alias called lab, a teaching gateway and local monitoring. Check what is running before installing anything. If you are starting from scratch, see the setup checklist. Replay needs only Python 3.",
               "links": [
                 [
                   "#setup",
@@ -63,7 +63,7 @@
             },
             {
               "title": "Keep the address in Terminal",
-              "body": "Open Terminal A on the Mac. Run the line, then type your own SSH destination at the prompt. Use your Ubuntu account and the device name from Tailscale, or an existing SSH alias. The value stays in this shell. Never paste it or a key into the site.",
+              "body": "Open Terminal A on the Mac. Run the line, then type your own SSH destination at the prompt. Use your Ubuntu account and the device name from Tailscale, or an existing SSH alias. The value stays in this shell. Never paste it or a key into the site. Copy each box separately so the shell reads only your destination.",
               "commands": [
                 [
                   "Mac · Terminal A",
@@ -86,10 +86,10 @@
                 ],
                 [
                   "Mac · Terminal B",
-                  "curl -qfsS --noproxy '*' http://127.0.0.1:18081/health\ncurl -qfsS --noproxy '*' http://127.0.0.1:18000/v1/models"
+                  "curl -qfsS --noproxy '*' --max-time 5 -o /dev/null \\\n  -w 'Gateway HTTP %{http_code}\\n' http://127.0.0.1:18081/health\ncurl -qfsS --noproxy '*' --max-time 5 http://127.0.0.1:18000/v1/models |\n  python3 -I -B -c 'import json,sys\nfor m in json.load(sys.stdin)[\"data\"]:\n    print(m[\"id\"], \"context limit\", m.get(\"max_model_len\"))'"
                 ]
               ],
-              "after": "A model listing checks discovery. A subsequent generation request tests whether the model can produce text. If a local port is busy, close your earlier tunnel first."
+              "after": "Expect HTTP 200, the model alias lab and a context limit of 4096 in the reference setup. A listing proves discovery. Send a stream next to test generation. If a port is busy, check for an earlier tunnel before opening another."
             },
             {
               "title": "Open an Ubuntu shell for later steps",
@@ -108,7 +108,7 @@
                   "cd \"$HOME/systems-lab\"\n./bin/lab status\nnvidia-smi --query-gpu=name,memory.total,memory.used,utilization.gpu --format=csv\n.venv/bin/python -I -B -c 'import torch; print(torch.__version__, torch.cuda.is_available())'"
                 ]
               ],
-              "after": "If services are still starting, inspect recent messages with journalctl --user -u systems-vllm.service -n 30 --no-pager. If you previously stopped this lab, ./bin/lab start starts the existing services. The host virtual environment works independently of Docker socket access."
+              "after": "Run Ubuntu commands in this SSH shell. The examples use the existing virtual environment and absolute tool paths because a fresh SSH shell may have a different PATH. If services are starting, check journalctl --user -u systems-vllm.service -n 30 --no-pager privately. If you previously stopped the lab, ./bin/lab start starts its services."
             }
           ],
           "proof": "Explain why closing Terminal A removes the Mac’s route to the model while a health check on Ubuntu can still succeed.",
@@ -179,6 +179,16 @@
                   "Ubuntu · Terminal C",
                   "cd \"$HOME/systems-lab\" &&\ngrep -nE 'stream|Semaphore' gateway.py &&\ngrep -nE 'concurrency|elapsed|output_tokens' benchmark.py"
                 ]
+              ],
+              "links": [
+                [
+                  "#lab/15",
+                  "Run the bounded benchmark"
+                ],
+                [
+                  "#lab/16",
+                  "Check the gateway response contract"
+                ]
               ]
             }
           ],
@@ -224,7 +234,13 @@
                   "cd \"$HOME/systems-lab\" && .venv/bin/python -I -B - <<'PY'\nimport json\nfrom pathlib import Path\nc = json.loads(Path('models/qwen/config.json').read_text())\nwidth = c.get('head_dim') or c['hidden_size'] // c['num_attention_heads']\nsize = 2 * c['num_hidden_layers'] * c['num_key_value_heads'] * width * 2\nprint('KiB per token', size / 1024)\nprint('MiB at 4096 tokens', size * 4096 / 1024**2)\nPY"
                 ]
               ],
-              "after": "This estimate assumes dense attention, a 16-bit cache and no sharing. The process also holds weights, temporary buffers and a reserved block pool. Total GPU usage will rarely match the logical cache size."
+              "after": "This estimate assumes dense attention, a 16-bit cache and no sharing. The process also holds weights, temporary buffers and a reserved block pool. Total GPU usage will rarely match the logical cache size.",
+              "links": [
+                [
+                  "#lab/13",
+                  "Test real cache reuse"
+                ]
+              ]
             }
           ],
           "proof": "Compare fourteen query heads with two KV heads. How large would the error be if you used the query count to size this cache?",
@@ -310,10 +326,16 @@
               "commands": [
                 [
                   "Ubuntu · Terminal C",
-                  "cd \"$HOME/systems-lab\" && ./bin/promtool test rules metrics/host-alerts.test.yml\n\"$HOME/.local/bin/kubectl\" --context k3d-study -n study get deployment,svc\nless curriculum/observability.md"
+                  "cd \"$HOME/systems-lab\" &&\n./bin/promtool test rules metrics/host-alerts.test.yml &&\n\"$HOME/.local/bin/kubectl\" --context k3d-study -n study get deployment,svc -o name &&\nless curriculum/observability.md"
                 ]
               ],
-              "after": "Press q to leave the reader. The demonstration deployment runs in Kubernetes. The GPU process runs on the host. A healthy replica count alone tells you little about generation."
+              "after": "Press q to leave the reader. The installed rules cover target health, disk and memory. Lesson 9 adds a separate synthetic request-latency test. The GPU process runs outside the cluster.",
+              "links": [
+                [
+                  "#lab/9",
+                  "Test a request SLO"
+                ]
+              ]
             }
           ],
           "proof": "If this machine loses power, what can its local Prometheus still report? Design an independent check and explain which failures it can distinguish.",
@@ -355,7 +377,7 @@
               "commands": [
                 [
                   "Mac · Terminal B",
-                  "cd \"$HOME/Downloads\" &&\npython3 routing_lab.py --wait 40 &&\npython3 routing_lab.py --wait 100 &&\npython3 routing_lab.py --wait 40 --evicted &&\npython3 routing_lab.py --replay &&\npython3 routing_lab.py --replay --evicted"
+                  "cd \"$HOME/Downloads\" &&\npython3 -I -B routing_lab.py --wait 40 &&\npython3 -I -B routing_lab.py --wait 100 &&\npython3 -I -B routing_lab.py --wait 40 --evicted &&\npython3 -I -B routing_lab.py --replay &&\npython3 -I -B routing_lab.py --replay --evicted"
                 ]
               ],
               "after": "Queue picks the shortest wait. Prefix prioritizes the longest reported match. Estimate adds the expected prefill cost to waiting time. Ties favor shorter waits and then A. A cached prefix can be real and still cost too much in queue time."
@@ -366,11 +388,11 @@
               "commands": [
                 [
                   "Mac · one terminal",
-                  "cd \"$HOME/Downloads\" && python3 routing_lab.py --serve-once --evicted"
+                  "cd \"$HOME/Downloads\" && python3 -I -B routing_lab.py --serve-once --evicted"
                 ],
                 [
                   "Mac · another terminal",
-                  "cd \"$HOME/Downloads\" && python3 routing_lab.py --measure"
+                  "cd \"$HOME/Downloads\" && python3 -I -B routing_lab.py --measure"
                 ]
               ]
             },
@@ -418,7 +440,7 @@
             },
             {
               "title": "Optional second engine",
-              "body": "Use a separate SGLang environment on a free, compatible GPU. Keep the existing service and its environment intact. After installation, the following launch example assumes a local model directory. Wait for readiness and use a matching model and workload. Stop the foreground server with Control-C.",
+              "body": "The course uses the existing vLLM environment. SGLang is optional. Compare the linked source if a second environment is unavailable. The launch below needs an already-installed SGLang CLI, a free compatible GPU and the same model files. Do not install into the running lab environment or start two servers on a busy device.",
               "commands": [
                 [
                   "Ubuntu · separate SGLang environment",
@@ -556,7 +578,13 @@
           "blocks": [
             {
               "title": "Trace paging through the code",
-              "body": "A sequence uses logical token positions. Divide a position by the block size to get the logical block and use the remainder as the offset. At a block size of 16, zero-based token 35 uses logical block 2, offset 3. The block table can map that block to physical page 91. Consecutive logical blocks can live far apart."
+              "body": "A sequence uses logical token positions. Divide a position by the block size to get the logical block and use the remainder as the offset. At a block size of 16, zero-based token 35 uses logical block 2, offset 3. The block table can map that block to physical page 91. Consecutive logical blocks can live far apart. This is an arithmetic example. Read the active engine’s actual block size in the prefix experiment before applying it to a real request.",
+              "links": [
+                [
+                  "#lab/13",
+                  "Read the live block size and cache counters"
+                ]
+              ]
             },
             {
               "title": "Protect live data",
@@ -700,19 +728,19 @@
       ]
     }
   },
-  "weeks": [
+  "units": [
     {
       "title": "Trace one request",
-      "goal": "Sketch a path from input text to the first visible output. Use the paper exercises or the local replay until your workstation is ready.",
+      "goal": "Start at the Mac, cross the SSH tunnel and follow one request through the service. Trace the pieces of a model prediction and put the first visible output on a timeline.",
       "sessions": [
         [
           "From text to a prediction",
-          "Pick a two-word prompt. Sketch token IDs, embeddings, attention, logits and the next-token distribution. Identify what a training step would change.",
+          "Start with the model lesson. Draw IDs, embeddings, attention, logits and sampling on paper. After connecting in the next exercise, run the CPU forward pass in Lab 11.",
           "#lesson/11"
         ],
         [
           "Follow a connection",
-          "Write the local and remote endpoints of the SSH tunnel. Test service discovery from the Mac or explain which side owns each port.",
+          "Start with the existing lab. Open the tunnel, check both loopback addresses and confirm the model alias. Trace the listener to its process. Keep Terminal C open for Ubuntu commands.",
           "#first-token/connect"
         ],
         [
@@ -722,7 +750,7 @@
         ],
         [
           "Size a request",
-          "Derive the bytes per token from the model shape. Compare 512 and 4,096 tokens. Explain what you left out.",
+          "Use the cache calculator to estimate a request at 512 and 4,096 tokens. Keep this rough prediction. Derive the formula in the next unit.",
           "#first-token/memory"
         ],
         [
@@ -732,15 +760,31 @@
         ]
       ],
       "resources": [],
-      "experiment": ""
+      "experiment": "",
+      "question": "What happens between sending a prompt and seeing the first word?",
+      "lessons": [
+        11,
+        1,
+        2
+      ],
+      "practice": [
+        "#first-token/connect",
+        "#first-token/stream",
+        "#lab/11"
+      ],
+      "questions": [
+        1,
+        26
+      ],
+      "outcome": "Draw the request path. Mark the port on each side, the gateway bypass and three client timestamps. Explain why response headers can arrive before text."
     },
     {
-      "title": "Find the limiting resource",
-      "goal": "Build a cost model before timing the system. Write down the observation that would disprove each prediction.",
+      "title": "Count the bytes",
+      "goal": "Use the request from Unit 1 to estimate weights, cache capacity and memory traffic. Compare those predictions with a real forward pass and a timed matrix multiply.",
       "sessions": [
         [
           "Count the work",
-          "Estimate the time to read 1 GB at an effective 500 GB/s. Then time 2 billion operations at 10 trillion per second. Which bound dominates?",
+          "Estimate the time to read 1 GB at an effective 500 GB/s. Then time 2 billion operations at 10 trillion per second. Which bound dominates? Run the synchronized matrix timing in the workstation check and explain why the ideal times are lower bounds.",
           "#lesson/12"
         ],
         [
@@ -750,7 +794,7 @@
         ],
         [
           "Compare phases",
-          "Compare parallel work in prompt processing with generating a single token per stream. Predict when long-context KV reads matter.",
+          "Compare parallel work in prompt processing with generating a single token per stream. Predict when long-context KV reads matter. Check the final logits with and without cached state at two lengths.",
           "#lesson/13"
         ],
         [
@@ -765,11 +809,26 @@
         ]
       ],
       "resources": [],
-      "experiment": ""
+      "experiment": "",
+      "question": "Why can a fast GPU spend so much time waiting?",
+      "lessons": [
+        12,
+        13
+      ],
+      "practice": [
+        "#first-token/memory",
+        "#lab/12",
+        "#lab/13"
+      ],
+      "questions": [
+        2,
+        29
+      ],
+      "outcome": "Derive the cache bytes per token, predict the memory at 4,096 tokens and name a measurement that would change your bottleneck diagnosis."
     },
     {
-      "title": "Measure before tuning",
-      "goal": "Build a private baseline dashboard. Keep a small set of raw samples so you can explain what every graph means.",
+      "title": "Measure the service",
+      "goal": "Follow your request through client timestamps, server counters and a Prometheus scrape. Define what a good response means before changing the engine.",
       "sessions": [
         [
           "Choose a target",
@@ -783,30 +842,44 @@
         ],
         [
           "Build a Grafana view",
-          "Use the existing Prometheus data source. Graph waiting and running requests, output tokens per second and errors. Place GPU usage underneath on the same clock.",
+          "Inspect the existing Grafana inference dashboard. Use Explore to plot waiting and running requests, output tokens per second and errors alongside GPU utilization. Start from the working Prometheus data source.",
           "#lesson/8"
         ],
         [
           "Read the tail",
-          "Graph time to first token (TTFT) and inter-token latency (ITL) separately. Change the quantile from 0.95 to 0.50 and 0.99. Report sample counts.",
+          "Graph time to first token (TTFT) and inter-token latency (ITL) separately. In the quantile queries, try 0.50, 0.95 and 0.99. Compare units carefully and report sample counts.",
           "#first-token/observe"
         ],
         [
           "Test a failure",
           "Run the synthetic alert test. Draw what would disappear if the collector went down with the server. Save the baseline and define a rollback threshold.",
-          "#question/16"
+          "#lab/9"
         ]
       ],
       "resources": [],
-      "experiment": ""
+      "experiment": "",
+      "question": "How can you tell why one request was slow?",
+      "lessons": [
+        8,
+        9
+      ],
+      "practice": [
+        "#first-token/observe",
+        "#lab/9"
+      ],
+      "questions": [
+        16,
+        17
+      ],
+      "outcome": "Save a diagram of the measurement points, one latency target and an alert test that fires and recovers. Explain how a missing scrape differs from an idle server."
     },
     {
-      "title": "Build two serving paths",
-      "goal": "Compare the existing vLLM pipeline with an isolated SGLang pipeline. Use matching requests and model revisions. Source traces count as design work only.",
+      "title": "Compare serving paths",
+      "goal": "Use the same model and inputs to separate the engine from the gateway. Inspect container boundaries and trace the scheduler in source. A second engine is optional.",
       "sessions": [
         [
           "Baseline vLLM",
-          "Record the installed version, model, context limit and precision. Run a short direct request and record client and server times.",
+          "Record the engine version, model, context limit and precision. Run a direct request, then inspect the CPU container in Lesson 3. Identify what runs on the host.",
           "#first-token/stream"
         ],
         [
@@ -821,25 +894,40 @@
         ],
         [
           "Try a second engine",
-          "If a separate compatible GPU environment is available, start SGLang on loopback. Confirm readiness and repeat the same workload. Otherwise write an equivalent test plan.",
+          "Compare vLLM with the gateway first. If a separate compatible environment is ready, try SGLang on loopback with the same workload. Otherwise trace the SGLang source and write down what a fair comparison would require.",
           "#internals/scheduler"
         ],
         [
           "Compare like for like",
-          "Compare direct vLLM with SGLang using identical token limits and preprocessing. As a third path, measure gateway overhead using complete responses for both sides.",
-          "#lesson/15"
+          "Time the direct engine and gateway with identical non-streaming requests. Describe what a third SGLang pipeline would need to hold constant. The gateway rejects streams by design.",
+          "#lab/16"
         ]
       ],
       "resources": [],
-      "experiment": ""
+      "experiment": "",
+      "question": "What changes when a gateway sits in front of the model?",
+      "lessons": [
+        3,
+        15
+      ],
+      "practice": [
+        "#lab/3",
+        "#lab/16",
+        "#internals/scheduler"
+      ],
+      "questions": [
+        9,
+        13
+      ],
+      "outcome": "Record one matched pair of complete responses, the streaming contract of each endpoint and a baseline workload. Label any source-only comparison explicitly."
     },
     {
-      "title": "Put a bound on waiting",
-      "goal": "Explain how the backlog grows. The burst model sends no traffic. Its fixed slots represent a simplified service with a finite waiting room.",
+      "title": "Bound the queue",
+      "goal": "More work arrives than the service can finish. Model admission, cancellation and overload, then compare the result with a small, bounded gateway benchmark.",
       "sessions": [
         [
           "Set admission limits",
-          "Model a burst of 16 clients and eight slots. Predict the last completion. Reduce the queue and count which requests never enter.",
+          "Model a burst of 16 clients and eight slots. Predict the last completion. Reduce the queue and count which requests never enter. Run the cancellation check and show that the permit is returned.",
           "#lesson/10"
         ],
         [
@@ -849,13 +937,13 @@
         ],
         [
           "Cross 1,000 virtual arrivals",
-          "Try 1,024 clients with two queue limits in the simulator. Report completions, rejections and p50, p95 and p99 for admitted work. Show how dropping requests changes the tail.",
-          "#question/36"
+          "Try 1,024 clients with two queue limits in the simulator. Report completions, rejections and p50, p95 and p99 for admitted work. Show how dropping requests changes the tail. Check the admission counts in the Ubuntu event-loop simulation.",
+          "#lab/10"
         ],
         [
           "Check real capacity cautiously",
-          "On an idle private lab, inspect the bounded benchmark and start with one request. Increase only with headroom. Stop on errors or queue growth. Never aim the burst model’s numbers at a live endpoint.",
-          "#lesson/15"
+          "Check for idle capacity before running the bounded gateway benchmark. Stop if the queue grows or errors appear. The 1,024-arrival case belongs only in the simulator.",
+          "#lab/15"
         ],
         [
           "Write the result",
@@ -864,11 +952,27 @@
         ]
       ],
       "resources": [],
-      "experiment": "burst"
+      "experiment": "burst",
+      "question": "When should the service turn a request away?",
+      "lessons": [
+        4,
+        10
+      ],
+      "practice": [
+        "#lab/4",
+        "#lab/10",
+        "#lab/15",
+        "#first-token/replay"
+      ],
+      "questions": [
+        19,
+        36
+      ],
+      "outcome": "Report admitted and rejected requests alongside p50, p95 and p99. Explain how fewer accepted requests can create an apparent latency improvement."
     },
     {
-      "title": "Spend the token budget",
-      "goal": "Use the same trace for each policy. Save a counterexample where a more aggressive optimization hurts another request.",
+      "title": "Schedule tokens and cache",
+      "goal": "Spend a finite step budget. Trace a block from allocation through sharing, eviction and a possible offload. Reuse the same prompt shape to test one change.",
       "sessions": [
         [
           "Allocate a mixed step",
@@ -882,8 +986,8 @@
         ],
         [
           "Measure prefix reuse",
-          "Compare repeated system prompts with unique prefixes. Test identical and stale hints. On an isolated engine, compare cache enabled and disabled with matched warmup.",
-          "#first-token/replay"
+          "Read the actual cache block size. Compare new, repeated and unrelated prefixes on an idle engine. Then inject a stale hint in Replay. Compare enabled and disabled caching only in an isolated second environment.",
+          "#lab/13"
         ],
         [
           "Handle a full pool",
@@ -903,11 +1007,27 @@
           "description": "Follow the block hash, free list and eviction example."
         }
       ],
-      "experiment": ""
+      "experiment": "",
+      "question": "How should a new prompt share memory and compute with active streams?",
+      "lessons": [
+        14,
+        13
+      ],
+      "practice": [
+        "#internals/scheduler",
+        "#internals/cache",
+        "#lab/14",
+        "#lab/13"
+      ],
+      "questions": [
+        30,
+        31
+      ],
+      "outcome": "Trace two mixed steps, record a real prefix hit and give a case where transfer costs more than recomputation."
     },
     {
-      "title": "Trade speed for accuracy carefully",
-      "goal": "Set an evaluation rule before choosing a smaller model or precision. Make the comparison against the same prompts and outputs.",
+      "title": "Verify a speedup",
+      "goal": "Compare representation size, output quality and the extra cost of draft verification. A source trace and a worked example are enough here. Keep the serving environment intact.",
       "sessions": [
         [
           "Build a small evaluation set",
@@ -959,15 +1079,30 @@
           "body": "A 4-bit weight needs half a byte before scales and padding. A billion weights take about 0.5 GB. An FP8 value takes one byte and an FP16 value takes two. Shrinking the weights can save bandwidth. Unpacking weights and converting them for arithmetic takes time. A small batch can benefit while a compute-limited batch slows down.",
           "after": "AWQ uses activation statistics to protect important weight channels through scaling. GPTQ uses approximate curvature to adjust remaining weights as it quantizes a layer. Test both on held-out tasks. A run that stops early on errors can look deceptively fast."
         }
-      ]
+      ],
+      "question": "Did the optimization keep the answer useful?",
+      "lessons": [
+        11,
+        14,
+        15
+      ],
+      "practice": [
+        "#internals/speculation",
+        "#lab/11"
+      ],
+      "questions": [
+        33,
+        34
+      ],
+      "outcome": "Work through a rejected draft. State the acceptance rate or quality loss that would make you abandon an optimization."
     },
     {
-      "title": "Scale a service",
-      "goal": "Design the control loop separately from the path of a request. Compare one host with a hypothetical second host and record your assumptions.",
+      "title": "Recover and scale",
+      "goal": "Move from one process to a replicated service. Use a durable retry, a control loop and a reversible rollout to separate safe recovery from duplicate work.",
       "sessions": [
         [
           "Place a replica",
-          "Inspect the CPU demonstration deployment. Draw a GPU pod with requests, readiness and model loading. Keep the existing GPU service outside this exercise.",
+          "Compare ready endpoints with desired replicas. Run the Helm rendering check in Lesson 7. Optionally use the temporary CPU deployment in Lab 6 to rehearse pod replacement and rollback. Draw the extra constraints for a GPU pod.",
           "#lesson/6"
         ],
         [
@@ -987,7 +1122,7 @@
         ],
         [
           "Plan for partial failure",
-          "Interrupt a hypothetical stream after visible output. Decide when a retry can duplicate text, how to release resources and what to show the client.",
+          "Recover a lease in the SQLite exercise. Now interrupt a hypothetical stream after visible output. Explain when a retry can duplicate text, how to release capacity and what to show the client.",
           "#lesson/5"
         ]
       ],
@@ -999,11 +1134,28 @@
           "body": "A queue contains 45 requests. Each ready replica should carry ten. The ideal count is the ceiling of 45 ÷ 10, or five. A Kubernetes Horizontal Pod Autoscaler (HPA) can use an external queue metric with an AverageValue target. The metric adapter, readiness checks and scaling policy control what the cluster can actually do.",
           "after": "If traffic exceeds service by four requests per second and a new model takes 30 seconds to load, roughly 120 more requests arrive than can finish during startup. Decide whether the service should queue, shed load or keep capacity warm."
         }
-      ]
+      ],
+      "question": "What happens when the worker you chose disappears?",
+      "lessons": [
+        5,
+        6,
+        7
+      ],
+      "practice": [
+        "#lab/5",
+        "#lab/6",
+        "#lab/7",
+        "#internals/routing"
+      ],
+      "questions": [
+        18,
+        27
+      ],
+      "outcome": "Sketch the recovery timeline, the idempotency boundary and a rollback. Explain why two replicas on one node share a failure domain."
     },
     {
-      "title": "Route by quality and cost",
-      "goal": "Build a small admission rule. Choose the cheapest qualified model after enforcing the context window, an output reservation, a quality floor and a latency target.",
+      "title": "Route within a budget",
+      "goal": "Combine queue delay, cache locality, quality, quota and price. Test the policy when a cache hint is wrong or no candidate meets the deadline.",
       "sessions": [
         [
           "Price useful output",
@@ -1022,7 +1174,7 @@
         ],
         [
           "Compare local runners",
-          "Try one synthetic prompt in an available Ollama or LM Studio runtime. Inspect how LiteLLM could normalize the client interface. Verify the model, template and token count at each boundary.",
+          "Discover the Ubuntu and Mac runtimes below. Compare direct and gateway responses if no additional model is loaded. If available, try the same synthetic prompt with Ollama or LM Studio. Consider what LiteLLM can normalize.",
           "#first-token/stream"
         ],
         [
@@ -1066,30 +1218,51 @@
       "experiment": "cost",
       "blocks": [
         {
-          "title": "Compare local endpoints on the Mac",
-          "body": "Use the command for the runner you already have running. These read-only requests list models on the usual loopback ports. A refused connection can simply mean the server is off or uses another port. Keep any access credentials in your terminal.",
+          "title": "Discover local runtimes",
+          "body": "Start from the working Ubuntu service. A running Ollama daemon may have no model installed. Count available models first. Only try the Mac check if you want to compare desktop clients. These commands make loopback requests and print no model paths.",
           "commands": [
             [
-              "Mac · Ollama",
-              "curl -qfsS --noproxy '*' http://127.0.0.1:11434/api/tags"
+              "Ubuntu · Terminal C",
+              "curl -qfsS --max-time 5 --noproxy '*' http://127.0.0.1:8000/v1/models |\n  jq -r '.data[] | [.id,.max_model_len] | @tsv'\nif tags=$(curl -qfs --max-time 3 --noproxy '*' http://127.0.0.1:11434/api/tags); then\n  printf '%s\\n' \"$tags\" | jq '.models | length'\nelse\n  echo 'No Ollama endpoint. Continue with vLLM.'\nfi"
             ],
             [
-              "Mac · LM Studio",
-              "curl -qfsS --noproxy '*' http://127.0.0.1:1234/v1/models"
+              "Mac · optional runtime discovery",
+              "python3 -I -B - <<'PY'\nfrom http.client import HTTPConnection, HTTPException\nimport json\nfor name, port, path, key in [('Ollama',11434,'/api/tags','models'),\n                             ('LM Studio',1234,'/v1/models','data')]:\n    c = HTTPConnection('127.0.0.1',port,timeout=3)\n    try:\n        c.request('GET',path)\n        r = c.getresponse()\n        print(name, len(json.load(r)[key]) if r.status == 200 else r.status)\n    except (OSError, HTTPException, ValueError, KeyError, TypeError):\n        print(name, 'not available on the default port')\n    finally:\n        c.close()\nPY"
             ]
           ],
-          "after": "Use a fixed synthetic prompt such as “Count from one to four.” Compare the first run with a warm run. Record template, token limits, model build and precision. A gateway like LiteLLM can simplify client calls, but matching API shapes does not guarantee identical work."
+          "after": "If the count is zero, use the direct vLLM and teaching gateway comparison. With an available second runner, repeat a synthetic prompt and record cold start, warm latency, template and precision. LiteLLM can normalize a client interface, but matching request shapes does not guarantee identical work.",
+          "links": [
+            [
+              "#lab/16",
+              "Compare the two working paths"
+            ]
+          ]
         },
         {
           "title": "Decide where inference belongs",
           "body": "Start with where the bytes live. ONNX Runtime executes compatible model graphs using execution providers for different hardware. TensorRT optimizes a compatible model for NVIDIA hardware. WebLLM brings supported models to a WebGPU browser, where a first visit can include a large model download.",
           "after": "For an offline application, measure time from launch to the first useful output, including loading and any compilation. Repeat with cached assets. Compare memory, power and quality under the same task. An endpoint benchmark alone misses this startup cost."
         }
-      ]
+      ],
+      "question": "Which eligible worker or model should take the request?",
+      "lessons": [
+        16
+      ],
+      "practice": [
+        "#first-token/route",
+        "#first-token/replay",
+        "#internals/routing",
+        "#lab/16"
+      ],
+      "questions": [
+        32,
+        35
+      ],
+      "outcome": "Write a routing rule, one rejection case and one counterexample. Price a useful response including idle time and retries."
     },
     {
-      "title": "Publish a reproducible benchmark",
-      "goal": "Produce a report someone else can reproduce with synthetic data. Keep your actual service private. Share a sanitized report only after reviewing it.",
+      "title": "Defend the benchmark",
+      "goal": "Bring the earlier evidence into one benchmark. Choose a single claim, evaluate it with controlled requests and explain when the result stops holding.",
       "sessions": [
         [
           "Choose one claim",
@@ -1122,10 +1295,26 @@
       "blocks": [
         {
           "title": "Start the report",
-          "body": "Use the blank Markdown template to share your method and results. It contains no notes or machine details from this site. If you have only run the simulator, report a simulation and include the assumptions. Copying a service URL or raw terminal output can reveal private information.",
+          "body": "The blank Markdown template contains no notes or machine details from this site. Report simulations separately from real measurements. Copying a service URL or raw terminal output can reveal private information.",
           "download": "benchmark-report.md"
         }
-      ]
+      ],
+      "question": "Could someone else reproduce your conclusion?",
+      "lessons": [
+        15,
+        16
+      ],
+      "practice": [
+        "#lab/15",
+        "#first-token/observe",
+        "#stories"
+      ],
+      "questions": [
+        11,
+        12,
+        13
+      ],
+      "outcome": "Finish the sanitized report and explain the strongest result, a counterexample and your rollback decision without notes."
     }
   ]
 }
