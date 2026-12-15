@@ -1,0 +1,36 @@
+name: Deploy Systems Lab
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: spawnpoint-production
+  queue: max
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    environment:
+      name: production
+      url: https://inference-systems-study.spwt.app/
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Validate the study site
+        run: |
+          node --check site/app.js
+          node --check site/icons.js
+          python3 -m json.tool site/library.json > /dev/null
+          test -s site/index.html
+      - name: Publish site to Spawnpoint and check the live page
+        env:
+          SPAWNPOINT_TOKEN: ${{ secrets.SPAWNPOINT_TOKEN }}
+        run: python3 -I .github/scripts/deploy.py

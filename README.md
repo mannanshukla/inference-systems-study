@@ -22,6 +22,18 @@ Open [the local preview](http://127.0.0.1:8000/). The browser fetches the course
 - [Curriculum and interaction inventory](docs/curriculum-and-interactions.json) records the original content, controls, and storage keys.
 - [Overview illustration](docs/overview-illustration.txt) documents the processor artwork and its generation prompt.
 
+## Deployment
+
+Every push to `main` queues a [GitHub Actions deployment](https://github.com/mannanshukla/inference-systems-study/actions/workflows/deploy.yml). The workflow validates the site, verifies the existing Spawnpoint project ID, name, and URL, then uploads the committed contents of `site/`. It waits for the deployment to finish and checks the live homepage against the commit.
+
+The GitHub `production` environment is restricted to `main`. To rotate its `SPAWNPOINT_TOKEN` secret, create a replacement in the [Spawnpoint console](https://app.getspawnpoint.com/console#tokens) and run the following command in this repository. Paste the token into the hidden prompt.
+
+```sh
+gh secret set SPAWNPOINT_TOKEN --env production
+```
+
+Run the workflow manually on `main` to verify the new token before revoking the old one.
+
 ## Saved progress
 
 The browser stores mastery, checklists, interview ratings, and notes in local storage for each origin. The live site and a local preview have separate progress. Keep existing lesson, question, setup, and story indices stable when editing the course so saved entries continue to match their prompts.
