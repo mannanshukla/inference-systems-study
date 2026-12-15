@@ -26,9 +26,10 @@ jobs:
           persist-credentials: false
       - name: Validate the study site
         run: |
-          node --check site/app.js
-          node --check site/icons.js
+          for script in site/*.js; do node --check "$script"; done
+          node --test tests/study.test.js
           python3 -m json.tool site/library.json > /dev/null
+          python3 -m json.tool site/workbench.json > /dev/null
           test -s site/index.html
       - name: Publish site to Spawnpoint and check the live page
         env:

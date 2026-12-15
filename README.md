@@ -1,8 +1,16 @@
 # Systems Lab
 
-A self-paced workspace for infrastructure, site reliability engineering, and GPU inference. The course includes 16 lessons with hands-on experiments, a 10-step RTX 4090 setup guide, 25 timed interview questions, and 10 project-story prompts.
+A self-paced workspace for infrastructure, site reliability engineering and GPU inference. Each of the 16 lessons starts with a question, explains the mechanism and asks you to predict an experiment. The course also includes a 10-step RTX 4090 setup guide, 36 timed interview questions and 10 project-story prompts.
 
 [Open the live study lab](https://inference-systems-study.spwt.app/)
+
+## Where to start
+
+- [First-token lab](https://inference-systems-study.spwt.app/#first-token) follows one request through a routing decision, a private SSH tunnel, a streaming client, a KV cache estimate, monitoring and a replay. You can run the simulations without a GPU.
+- [vLLM internals](https://inference-systems-study.spwt.app/#internals) links four experiments to versioned source code and tests for scheduling, speculative decoding, cache management and multi-host routing.
+- [10-week plan](https://inference-systems-study.spwt.app/#plan) turns 50 half-hour sessions into a reproducible benchmark. Its schedule is inspired by [Time to First Token](https://github.com/patchy631/time-to-first-token). The original study schedules remain on the overview.
+
+The terminal examples assume a Mac client and a private Ubuntu lab. Check the prerequisites in [Connect](https://inference-systems-study.spwt.app/#first-token/connect) before using them. Enter destinations only in your terminal. Keep notes free of credentials, private prompts, network details and raw logs.
 
 ## Run locally
 
@@ -14,10 +22,14 @@ python3 -m http.server 8000 --bind 127.0.0.1 --directory site
 
 Open [the local preview](http://127.0.0.1:8000/). The browser fetches the course data over HTTP. The site needs no build step or package installation.
 
+Run `node --test tests/study.test.js` with Node.js 20+ and Python 3 to check course links, calculations and agreement between the browser replay and the downloadable Python model.
+
 ## Project files
 
 - [site/](site/) contains the files deployed to Spawnpoint. Use this directory as the static site root.
 - [site/library.json](site/library.json) holds the lessons, resources, experiments, interview checkpoints, setup guide, and story prompts.
+- [site/workbench.json](site/workbench.json) holds the two guided paths and ten weekly plans. [site/models.js](site/models.js) contains the deterministic calculations.
+- [site/tools/](site/tools/) contains a Python routing simulator, a loopback streaming probe and a blank report template. The browser simulations generate no traffic.
 - [original/index.html](original/index.html) preserves the single-page version from before the redesign.
 - [Curriculum and interaction inventory](docs/curriculum-and-interactions.json) records the original content, controls, and storage keys.
 - [Overview illustration](docs/overview-illustration.txt) documents the processor artwork and its generation prompt.
@@ -36,4 +48,4 @@ Run the workflow manually on `main` to verify the new token before revoking the 
 
 ## Saved progress
 
-The browser stores mastery, checklists, interview ratings, and notes in local storage for each origin. The live site and a local preview have separate progress. Keep existing lesson, question, setup, and story indices stable when editing the course so saved entries continue to match their prompts.
+The browser stores mastery, checklists, interview ratings and notes in local storage for each origin. The live site and a local preview have separate progress. Keep existing lesson, question, setup, story, path and session indices stable so saved entries continue to match their prompts. Each weekly plan uses five consecutive session indices.

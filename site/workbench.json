@@ -1,0 +1,1131 @@
+{
+  "paths": {
+    "first-token": {
+      "title": "First-token lab",
+      "subtitle": "One prompt, two workers",
+      "units": [
+        {
+          "id": "route",
+          "label": "Route",
+          "title": "Which worker answers first?",
+          "intro": "A prompt arrives. One worker has already processed its first 800 tokens. The other can start immediately. Predict how long you would wait for the cached work.",
+          "experiment": "routing",
+          "blocks": [
+            {
+              "title": "Where the time goes",
+              "body": "A token is a unit of model input or output. Processing the prompt is called prefill. The model stores keys and values (KV) from that work. Reusing a matching prefix skips some prefill. The model still needs to generate the answer."
+            },
+            {
+              "title": "Derive the tipping point",
+              "body": "Assume 1,000 prompt tokens, 0.10 ms per uncached token and 20 ms of shared overhead. At 800 cached tokens A saves 80 ms of prefill. It can spend that much extra time in the queue before B catches up. Increase the delay, then make the cache report stale."
+            },
+            {
+              "title": "Follow the request",
+              "body": "The next steps use a Mac, a private SSH connection and an Ubuntu GPU workstation. You can also skip to Replay for a CPU-only experiment. All simulation values are illustrative. No request leaves this page when you move the controls."
+            }
+          ],
+          "proof": "Find one case where a cache hit is slower and another where the router predicts the wrong winner. Which measurements would distinguish them?",
+          "lesson": 16,
+          "q": 32,
+          "resources": [
+            {
+              "title": "AIBrix · Request lifecycle",
+              "url": "https://aibrix.readthedocs.io/latest/designs/architecture.html",
+              "description": "Place the gateway, engine and GPU on your diagram."
+            },
+            {
+              "title": "vLLM · Automatic prefix caching",
+              "url": "https://docs.vllm.ai/en/stable/features/automatic_prefix_caching/",
+              "description": "Check the conditions for reuse and the limit of its benefit."
+            }
+          ]
+        },
+        {
+          "id": "connect",
+          "label": "Connect",
+          "title": "Where does localhost live?",
+          "intro": "Start from a Mac and reach an existing Ubuntu workstation. Each machine owns a different loopback interface. Predict which service will answer before you open the tunnel.",
+          "experiment": "connection",
+          "blocks": [
+            {
+              "title": "Check the starting point",
+              "body": "This path assumes the Systems Lab layout with a private Ubuntu host, vLLM serving a model called lab, a teaching gateway and local monitoring. Already have it? Check its status before installing anything. Starting from scratch? Use the setup checklist or try Replay without a GPU.",
+              "links": [
+                [
+                  "#setup",
+                  "4090 setup"
+                ],
+                [
+                  "#first-token/replay",
+                  "CPU-only replay"
+                ]
+              ]
+            },
+            {
+              "title": "Keep the address in Terminal",
+              "body": "Open Terminal A on the Mac. Run the line, then type your own SSH destination at the prompt. Use your Ubuntu account and the device name from Tailscale, or an existing SSH alias. The value stays in this shell. Never paste it or a key into the site.",
+              "commands": [
+                [
+                  "Mac · Terminal A",
+                  "printf 'SSH destination (user@device) ' && IFS= read -r LAB_HOST"
+                ],
+                [
+                  "Mac · same terminal",
+                  "ssh -- \"${LAB_HOST:?Set the SSH destination in this terminal first}\" 'cd ~/systems-lab && ./bin/lab status'"
+                ]
+              ],
+              "after": "Expect the model alias, five service states and a node status. If SSH fails, confirm the device is awake and reachable in Tailscale. Verify an unfamiliar host key on the device before connecting."
+            },
+            {
+              "title": "Open the tunnel",
+              "body": "Run the following in the same terminal. The port on the left belongs to the Mac. The port on the right belongs to Ubuntu. A quiet terminal is expected. Leave it open while working and press Control-C when finished.",
+              "commands": [
+                [
+                  "Mac · Terminal A",
+                  "ssh -N -T -o ExitOnForwardFailure=yes \\\n  -L 127.0.0.1:18000:127.0.0.1:8000 \\\n  -L 127.0.0.1:18081:127.0.0.1:8080 \\\n  -L 127.0.0.1:13000:127.0.0.1:3000 \\\n  -L 127.0.0.1:19090:127.0.0.1:9090 \\\n  -- \"${LAB_HOST:?Set the SSH destination in this terminal first}\""
+                ],
+                [
+                  "Mac · Terminal B",
+                  "curl -qfsS --noproxy '*' http://127.0.0.1:18081/health\ncurl -qfsS --noproxy '*' http://127.0.0.1:18000/v1/models"
+                ]
+              ],
+              "after": "A model listing checks discovery. A subsequent generation request tests whether the model can produce text. If a local port is busy, close your earlier tunnel first."
+            },
+            {
+              "title": "Open an Ubuntu shell for later steps",
+              "body": "Shell variables belong to the terminal where you set them. Open Terminal C on the Mac, enter the destination again and keep the SSH shell open for commands labeled Ubuntu.",
+              "commands": [
+                [
+                  "Mac · Terminal C",
+                  "printf 'SSH destination (user@device) ' && IFS= read -r LAB_HOST"
+                ],
+                [
+                  "Mac · same terminal",
+                  "ssh -- \"${LAB_HOST:?Set the SSH destination in this terminal first}\""
+                ],
+                [
+                  "Ubuntu · Terminal C",
+                  "cd \"$HOME/systems-lab\"\n./bin/lab status\nnvidia-smi --query-gpu=name,memory.total,memory.used,utilization.gpu --format=csv\n.venv/bin/python -I -B -c 'import torch; print(torch.__version__, torch.cuda.is_available())'"
+                ]
+              ],
+              "after": "If services are still starting, inspect recent messages with journalctl --user -u systems-vllm.service -n 30 --no-pager. If you previously stopped this lab, ./bin/lab start starts the existing services. The host virtual environment works independently of Docker socket access."
+            }
+          ],
+          "proof": "Explain why closing Terminal A removes the Mac’s route to the model while a health check on Ubuntu can still succeed.",
+          "lesson": 2,
+          "q": 24,
+          "resources": [
+            {
+              "title": "SSH port forwarding",
+              "url": "https://man.openbsd.org/ssh#L",
+              "description": "Follow a forwarded TCP connection."
+            },
+            {
+              "title": "Tailscale MagicDNS",
+              "url": "https://tailscale.com/docs/features/magicdns",
+              "description": "Check how short device names resolve inside a private network."
+            }
+          ]
+        },
+        {
+          "id": "stream",
+          "label": "Stream",
+          "title": "When does the first text arrive?",
+          "intro": "A response can arrive in parts. Predict which comes first, which event a user notices and which event a non-streaming benchmark records.",
+          "experiment": "stream",
+          "blocks": [
+            {
+              "title": "Check the measurement boundary",
+              "body": "Keep the tunnel from Connect open. The gateway on Ubuntu port 8080 accepts complete responses. For streaming, use vLLM directly on Ubuntu port 8000 through Mac port 18000. The client checks for model alias lab and sends a fixed counting prompt capped at eight output tokens.",
+              "links": [
+                [
+                  "#first-token/connect",
+                  "Tunnel instructions"
+                ]
+              ]
+            },
+            {
+              "title": "Time one request",
+              "body": "Save the Python file in Downloads and inspect it before running. It uses the standard library. The clock starts after model discovery and skips empty stream events.",
+              "download": "stream_probe.py",
+              "commands": [
+                [
+                  "Mac · Terminal B",
+                  "cd \"$HOME/Downloads\" && python3 -I -B stream_probe.py"
+                ]
+              ],
+              "after": "Look for three timestamps. HTTP headers can precede content. A content chunk can contain several tokens. The end marker tells you the stream finished. Keep these readings distinct from server-side TTFT."
+            },
+            {
+              "title": "Move the clock to Ubuntu",
+              "body": "Enter the SSH destination in Terminal B. Send the same client over standard input so it runs in the existing Python environment without saving a script on the host.",
+              "commands": [
+                [
+                  "Mac · Terminal B",
+                  "printf 'SSH destination (user@device) ' && IFS= read -r LAB_HOST"
+                ],
+                [
+                  "Mac · same terminal",
+                  "cd \"$HOME/Downloads\" &&\nssh -T -- \"${LAB_HOST:?Set the SSH destination in this terminal first}\" 'cd ~/systems-lab && .venv/bin/python -I -B - --on-host' < stream_probe.py"
+                ]
+              ],
+              "after": "Run in alternating order with the same prompt and settings. A difference between two requests can reflect model warmup, reused prompt work or queues as well as network time."
+            },
+            {
+              "title": "Compare with the gateway",
+              "body": "Read the benchmark before generating load. In this layout ./bin/lab bench would send one warmup and 20 requests each at concurrency one and four, then save a report. It measures full response time. Start with the single probe above.",
+              "commands": [
+                [
+                  "Ubuntu · Terminal C",
+                  "cd \"$HOME/systems-lab\" &&\ngrep -nE 'stream|Semaphore' gateway.py &&\ngrep -nE 'concurrency|elapsed|output_tokens' benchmark.py"
+                ]
+              ]
+            }
+          ],
+          "proof": "Draw the send, headers, first usable text and final event. Explain why timing a completed response cannot recover the first content timestamp.",
+          "lesson": 15,
+          "q": 26,
+          "resources": [
+            {
+              "title": "Modular · Latency timeline",
+              "url": "https://handbook.modular.com/llm-inference-basics/how-does-llm-inference-work/",
+              "description": "Trace the model loop and detokenization."
+            },
+            {
+              "title": "vLLM · Client benchmark",
+              "url": "https://docs.vllm.ai/en/stable/benchmarking/cli/",
+              "description": "Understand which clock each metric uses."
+            }
+          ]
+        },
+        {
+          "id": "memory",
+          "label": "Memory",
+          "title": "How much memory does a token cost?",
+          "intro": "In a causal transformer, appending a token leaves the earlier positions unchanged. Keeping their keys and values trades some memory for less repeated work.",
+          "experiment": "memory",
+          "blocks": [
+            {
+              "title": "Read the model shape",
+              "body": "Use the Ubuntu shell from Connect. Compare the model configuration with the smaller context limit that the running server may impose.",
+              "commands": [
+                [
+                  "Ubuntu · Terminal C",
+                  "cd \"$HOME/systems-lab\" &&\njq '{num_hidden_layers,hidden_size,num_attention_heads,num_key_value_heads}' models/qwen/config.json\ncurl -qfsS --noproxy '*' http://127.0.0.1:8000/v1/models | jq '.data[] | {id,max_model_len}'"
+                ]
+              ]
+            },
+            {
+              "title": "Count the stored numbers",
+              "body": "For Qwen2.5-0.5B, divide the hidden width of 896 by 14 query heads to get 64 values per head. Only two KV heads supply keys and values. Count two tensors × 24 layers × 2 KV heads × 64 values × 2 bytes. This gives 12 KiB for each token with a 16-bit cache.",
+              "commands": [
+                [
+                  "Ubuntu · Terminal C",
+                  "cd \"$HOME/systems-lab\" && .venv/bin/python -I -B - <<'PY'\nimport json\nfrom pathlib import Path\nc = json.loads(Path('models/qwen/config.json').read_text())\nwidth = c.get('head_dim') or c['hidden_size'] // c['num_attention_heads']\nsize = 2 * c['num_hidden_layers'] * c['num_key_value_heads'] * width * 2\nprint('KiB per token', size / 1024)\nprint('MiB at 4096 tokens', size * 4096 / 1024**2)\nPY"
+                ]
+              ],
+              "after": "This estimate assumes dense attention, a 16-bit cache and no sharing. The process also holds weights, temporary buffers and a reserved block pool. Total GPU usage will rarely match the logical cache size."
+            }
+          ],
+          "proof": "Compare fourteen query heads with two KV heads. How large would the error be if you used the query count to size this cache?",
+          "lesson": 13,
+          "q": 30,
+          "resources": [
+            {
+              "title": "Qwen model configuration",
+              "url": "https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct/blob/main/config.json",
+              "description": "Read the dimensions from the published model."
+            },
+            {
+              "title": "Modular · KV head sharing",
+              "url": "https://handbook.modular.com/inference-optimization/kv-cache-compression/",
+              "description": "Trace the relationship between query heads and stored values."
+            }
+          ]
+        },
+        {
+          "id": "observe",
+          "label": "Observe",
+          "title": "Is the service healthy?",
+          "intro": "Before tuning, prove that the instrumentation can see a request. A quiet graph could mean no traffic, a lost scrape or a sampling interval longer than the work.",
+          "experiment": "",
+          "blocks": [
+            {
+              "title": "Follow one request",
+              "body": "Run the first command before and after the stream probe. A count records observations. Inspect histogram buckets or the client output to estimate latency. A direct probe bypasses gateway counters.",
+              "commands": [
+                [
+                  "Ubuntu · Terminal C",
+                  "curl -qfsS --noproxy '*' http://127.0.0.1:8000/metrics |\n  grep -E '^vllm:(time_to_first_token_seconds_count|e2e_request_latency_seconds_count|inter_token_latency_seconds_count|prefix_cache_hits_total|num_requests_running|num_requests_waiting)'"
+                ]
+              ],
+              "links": [
+                [
+                  "#first-token/stream",
+                  "Run a stream"
+                ]
+              ]
+            },
+            {
+              "title": "Check the collectors",
+              "body": "Inspect the up series, then use Grafana on Mac port 13000 and Prometheus on port 19090 through the tunnel. Chart request rate, queue depth, time to first token, inter-token latency, throughput and failures. Inspect CPU, memory, GPU usage and power alongside them.",
+              "commands": [
+                [
+                  "Ubuntu · Terminal C",
+                  "curl -qfsS --noproxy '*' -G http://127.0.0.1:9090/api/v1/query \\\n  --data-urlencode 'query=up' | jq -r '.data.result[] | [.metric.job, .value[1]] | @tsv'"
+                ],
+                [
+                  "PromQL · Prometheus query box",
+                  "histogram_quantile(0.95, sum by (le) (rate(vllm:time_to_first_token_seconds_bucket[5m])))"
+                ]
+              ],
+              "after": "Use a window with traffic. A lack of observations can produce no value. A histogram estimates percentiles from buckets. Save the raw timings when comparing versions."
+            },
+            {
+              "title": "Build the dashboard",
+              "body": "On the Mac, open http://127.0.0.1:13000 and use Grafana Explore with the lab’s Prometheus data source. Check one query at a time. Add each as a separate panel and label the units. If a metric is missing, check the raw endpoint and scrape target before changing the query. These queries assume one lab engine.",
+              "commands": [
+                [
+                  "PromQL · Waiting requests",
+                  "sum(vllm:num_requests_waiting)"
+                ],
+                [
+                  "PromQL · Active requests",
+                  "sum(vllm:num_requests_running)"
+                ],
+                [
+                  "PromQL · Output tokens per second",
+                  "sum(rate(vllm:generation_tokens_total[5m]))"
+                ],
+                [
+                  "PromQL · p95 inter-token latency in ms",
+                  "1000 * histogram_quantile(0.95, sum by (le) (rate(vllm:inter_token_latency_seconds_bucket[5m])))"
+                ]
+              ],
+              "after": "Replace 0.95 with 0.50 and 0.99 to compare the median and tail. Count the observations in each window. One output event can carry multiple tokens. Track failures and rejected requests at the gateway as well, since some work never reaches the engine."
+            },
+            {
+              "title": "Test an alert without causing an outage",
+              "body": "Use synthetic rule samples. Check which condition must persist before the alert fires and how it recovers. Compare an unavailable sensor with a true zero.",
+              "commands": [
+                [
+                  "Ubuntu · Terminal C",
+                  "cd \"$HOME/systems-lab\" && ./bin/promtool test rules metrics/host-alerts.test.yml\n\"$HOME/.local/bin/kubectl\" --context k3d-study -n study get deployment,svc\nless curriculum/observability.md"
+                ]
+              ],
+              "after": "Press q to leave the reader. The demonstration deployment runs in Kubernetes. The GPU process runs on the host. A healthy replica count alone tells you little about generation."
+            }
+          ],
+          "proof": "If this machine loses power, what can its local Prometheus still report? Design an independent check and explain which failures it can distinguish.",
+          "lesson": 8,
+          "q": 16,
+          "resources": [
+            {
+              "title": "Prometheus · Rule tests",
+              "url": "https://prometheus.io/docs/prometheus/latest/configuration/unit_testing_rules/",
+              "description": "Feed explicit time series to an alert rule."
+            },
+            {
+              "title": "vLLM · Metrics",
+              "url": "https://docs.vllm.ai/en/latest/design/metrics/",
+              "description": "Check metric types and observation boundaries."
+            },
+            {
+              "title": "vLLM · Metric definitions at v0.35.0",
+              "url": "https://github.com/vllm-project/vllm/blob/v0.35.0/vllm/v1/metrics/loggers.py",
+              "description": "Find the instrumentation that creates each series and its labels."
+            }
+          ]
+        },
+        {
+          "id": "replay",
+          "label": "Replay",
+          "title": "Can a faster route miss more deadlines?",
+          "intro": "Replay the same 200 arrivals under three routing policies. Three of every four requests share a prefix. Predict which policy will keep the most requests within 150 ms.",
+          "experiment": "replay",
+          "blocks": [
+            {
+              "title": "How the replay works",
+              "body": "Two workers process one request at a time and finish after one output token. A reports 800 shared tokens. B never caches. The eviction switch makes A lose the prefix before the run, without notifying the router. No batching, refills or drops occur. Each ten uncached tokens cost 1 ms plus 20 ms per request. Percentiles use nearest rank."
+            },
+            {
+              "title": "Reproduce the result",
+              "body": "Save the standard-library simulator in Downloads. These commands run on the Mac without a GPU or network service. Compare the tables, then vary only the arrival gap.",
+              "download": "routing_lab.py",
+              "commands": [
+                [
+                  "Mac · Terminal B",
+                  "cd \"$HOME/Downloads\" &&\npython3 routing_lab.py --wait 40 &&\npython3 routing_lab.py --wait 100 &&\npython3 routing_lab.py --wait 40 --evicted &&\npython3 routing_lab.py --replay &&\npython3 routing_lab.py --replay --evicted"
+                ]
+              ],
+              "after": "Queue picks the shortest wait. Prefix prioritizes the longest reported match. Estimate adds the expected prefill cost to waiting time. Ties favor shorter waits and then A. A cached prefix can be real and still cost too much in queue time."
+            },
+            {
+              "title": "Try a local stream",
+              "body": "Run the first command, then run the second in another Mac terminal. This mock stays on loopback and exits after one request or a two-minute wait. It never calls a model.",
+              "commands": [
+                [
+                  "Mac · one terminal",
+                  "cd \"$HOME/Downloads\" && python3 routing_lab.py --serve-once --evicted"
+                ],
+                [
+                  "Mac · another terminal",
+                  "cd \"$HOME/Downloads\" && python3 routing_lab.py --measure"
+                ]
+              ]
+            },
+            {
+              "title": "From a bug to a design proposal",
+              "body": "Write a failing test for a stale hint. Modify a copy of choose to cap the queue delay you will accept for a prefix. Replay fresh and stale traces, then find a workload where your rule loses. Record the counterexample and a rollback plan. For an optional second implementation, use two local llm-d simulators with per-token timing."
+            }
+          ],
+          "proof": "Write a short change proposal with your invariant, smallest failing trace, results and one limitation. Separate simulated results from measured GPU performance.",
+          "lesson": 10,
+          "q": 32,
+          "resources": [
+            {
+              "title": "llm-d · Latency simulation",
+              "url": "https://github.com/llm-d/llm-d-inference-sim/blob/main/docs/latency-simulation.md",
+              "description": "Use per-token latency to vary the cost of prefill."
+            },
+            {
+              "title": "llm-d · Prefix cache",
+              "url": "https://github.com/llm-d/llm-d-inference-sim/blob/main/docs/kv-cache.md",
+              "description": "Check when a cache hit reduces simulated time."
+            }
+          ]
+        }
+      ]
+    },
+    "internals": {
+      "title": "vLLM internals",
+      "subtitle": "Source lab · v0.35.0",
+      "units": [
+        {
+          "id": "scheduler",
+          "label": "Scheduling",
+          "title": "Who gets the next GPU step?",
+          "intro": "A long prompt arrives while four responses are streaming. Predict how much new prompt work fits into one step if every active response needs one token.",
+          "experiment": "budget",
+          "blocks": [
+            {
+              "title": "Share a finite budget",
+              "body": "In this model the engine serves active decodes first. Subtract those tokens from the per-step cap and spend the remainder on a prompt chunk. Chunking lets the active streams make progress instead of waiting behind a whole prefill. The actual scheduler tracks computed tokens against required tokens. Memory pressure and sequence limits can also constrain a batch."
+            },
+            {
+              "title": "Try to disprove a tuning rule",
+              "body": "Increasing max_num_batched_tokens can speed up prompt completion and also stretch a decode step. Hold arrivals, precision, prompt lengths and output lengths fixed. Compare p50, p95 and p99 time to first token, inter-token latency, tokens per second and preemptions. Inspect both schedulers before proposing a change."
+            },
+            {
+              "title": "Optional second engine",
+              "body": "Use a separate SGLang environment on a free, compatible GPU. Keep the existing service and its environment intact. After installation, the following launch example assumes a local model directory. Wait for readiness and use a matching model and workload. Stop the foreground server with Control-C.",
+              "commands": [
+                [
+                  "Ubuntu · separate SGLang environment",
+                  "sglang serve \"$HOME/systems-lab/models/qwen\" --host 127.0.0.1 --port 30000"
+                ]
+              ],
+              "after": "If the GPU is already reserved, compare source code now and save the hardware test for an isolated session."
+            },
+            {
+              "title": "Inspect your installed copy",
+              "body": "Use the Ubuntu shell from Connect. Each snippet locates the existing virtual environment. The line numbers refer to vLLM 0.35.0. Use the linked source when versions differ. Reading code does not enable a feature.",
+              "links": [
+                [
+                  "#first-token/connect",
+                  "Open an Ubuntu shell"
+                ]
+              ],
+              "commands": [
+                [
+                  "Ubuntu · source inspection",
+                  "cd \"$HOME/systems-lab\" &&\nVLLM_DIR=\"$(.venv/bin/python -I -B -c 'from importlib.util import find_spec; from pathlib import Path; print(Path(find_spec(\"vllm\").origin).parent)')\" &&\n.venv/bin/python -I -B -c 'from importlib.metadata import version; print(version(\"vllm\"))' &&\nsed -n '735,769p' \"$VLLM_DIR/v1/core/sched/scheduler.py\""
+                ]
+              ]
+            }
+          ],
+          "proof": "Draw two iterations. Separate the cost of admitting a prompt from the cost of delaying every stream already in progress.",
+          "lesson": 14,
+          "q": 31,
+          "resources": [
+            {
+              "title": "Scheduler.schedule",
+              "url": "https://github.com/vllm-project/vllm/blob/v0.35.0/vllm/v1/core/sched/scheduler.py#L735-L769",
+              "description": "Track computed tokens, speculative slots and the input budget."
+            },
+            {
+              "title": "Chunking test",
+              "url": "https://github.com/vllm-project/vllm/blob/v0.35.0/tests/v1/core/test_scheduler.py#L329-L358",
+              "description": "Predict how the four available tokens are divided."
+            },
+            {
+              "title": "Tuning the budget",
+              "url": "https://docs.vllm.ai/en/stable/configuration/optimization/",
+              "description": "Check preemption and chunked-prefill settings."
+            },
+            {
+              "title": "Modular · Batching strategies",
+              "url": "https://handbook.modular.com/inference-optimization/static-dynamic-continuous-batching/",
+              "description": "Compare fixed batches with continuous scheduling."
+            },
+            {
+              "title": "SGLang · Scheduler",
+              "url": "https://github.com/sgl-project/sglang/blob/v1.0.0/python/sglang/srt/managers/scheduler.py#L4316",
+              "description": "Find the next batch decision and compare admission paths."
+            },
+            {
+              "title": "SGLang · Quickstart",
+              "url": "https://github.com/sgl-project/sglang/blob/v1.0.0/docs/docs/get-started/quickstart.mdx",
+              "description": "Use the installation instructions for an isolated environment."
+            }
+          ]
+        },
+        {
+          "id": "speculation",
+          "label": "Speculation",
+          "title": "Which draft tokens survive?",
+          "intro": "A cheap draft proposes three tokens. The target checks them together. In greedy decoding, only a consecutive prefix that matches the target can survive.",
+          "experiment": "draft",
+          "blocks": [
+            {
+              "title": "Separate a proposal from a result",
+              "body": "At the first mismatch, keep the accepted prefix, emit the target correction and discard the rest of the draft. If all proposals match, the target can supply a bonus token. This example assumes no early stop. Probabilistic sampling instead needs a distribution-preserving verification rule. Matching the most likely token is insufficient."
+            },
+            {
+              "title": "Reconcile an asynchronous step",
+              "body": "The scheduler can reserve placeholders before the output returns. Verification runs in the worker. On return, the scheduler corrects the computed-token and placeholder counts for rejected work, taking care with stale results after preemption. A reserved slot alone cannot establish that a reusable KV block is ready."
+            },
+            {
+              "title": "When to stop speculating",
+              "body": "Measure how many tokens the target emits per verified step, including the target token. Compare draft, handoff and verification time against ordinary decode for the same amount of output. An expensive draft, low acceptance or an already saturated batch can erase the gain."
+            },
+            {
+              "title": "Inspect your installed copy",
+              "body": "Use the Ubuntu shell from Connect. Each snippet locates the existing virtual environment. The line numbers refer to vLLM 0.35.0. Use the linked source when versions differ. Reading code does not enable a feature.",
+              "links": [
+                [
+                  "#first-token/connect",
+                  "Open an Ubuntu shell"
+                ]
+              ],
+              "commands": [
+                [
+                  "Ubuntu · source inspection",
+                  "cd \"$HOME/systems-lab\" &&\nVLLM_DIR=\"$(.venv/bin/python -I -B -c 'from importlib.util import find_spec; from pathlib import Path; print(Path(find_spec(\"vllm\").origin).parent)')\" &&\n.venv/bin/python -I -B -c 'from importlib.metadata import version; print(version(\"vllm\"))' &&\nsed -n '618,640p' \"$VLLM_DIR/v1/worker/gpu/spec_decode/rejection_sampler_utils.py\"\nsed -n '18,52p' \"$VLLM_DIR/v1/core/sched/async_scheduler.py\"\nsed -n '2511,2539p' \"$VLLM_DIR/v1/core/sched/scheduler.py\""
+                ]
+              ]
+            }
+          ],
+          "proof": "If only the first proposal matches, explain the two output tokens, two discarded draft slots and the state a later request can safely reuse.",
+          "lesson": 14,
+          "q": 33,
+          "resources": [
+            {
+              "title": "Verification",
+              "url": "https://github.com/vllm-project/vllm/blob/v0.35.0/vllm/v1/worker/gpu/spec_decode/rejection_sampler_utils.py#L589-L642",
+              "description": "Find the target argmax comparison for greedy verification."
+            },
+            {
+              "title": "Async placeholders",
+              "url": "https://github.com/vllm-project/vllm/blob/v0.35.0/vllm/v1/core/sched/async_scheduler.py#L18-L52",
+              "description": "See which counts advance before results are available."
+            },
+            {
+              "title": "Rejection accounting",
+              "url": "https://github.com/vllm-project/vllm/blob/v0.35.0/vllm/v1/core/sched/scheduler.py#L2511-L2539",
+              "description": "Find the guard for stale output and the rollback."
+            },
+            {
+              "title": "Cache readiness test",
+              "url": "https://github.com/vllm-project/vllm/blob/v0.35.0/tests/v1/core/test_scheduler.py#L1010-L1068",
+              "description": "Trace an in-flight result that cannot be reused."
+            },
+            {
+              "title": "Sampling modes",
+              "url": "https://docs.vllm.ai/en/stable/features/spec_decode/",
+              "description": "Compare greedy and probabilistic verification."
+            }
+          ]
+        },
+        {
+          "id": "cache",
+          "label": "KV storage",
+          "title": "Fetch the block or recompute it?",
+          "intro": "KV blocks occupy memory even when nobody is reading them. A slower tier can hold more blocks. Work out whether a transfer actually saves time.",
+          "experiment": "offload",
+          "blocks": [
+            {
+              "title": "Trace paging through the code",
+              "body": "A sequence uses logical token positions. Divide a position by the block size to get the logical block and use the remainder as the offset. At a block size of 16, zero-based token 35 uses logical block 2, offset 3. The block table can map that block to physical page 91. Consecutive logical blocks can live far apart."
+            },
+            {
+              "title": "Protect live data",
+              "body": "A live sequence can still reference a page. Track references before returning a block to the free pool. A free cached block can keep a reusable hash until replacement. Force pressure in a model with just three blocks and compare repeated prefixes to a stream of unique prompts. Check which block can be evicted without touching active state."
+            },
+            {
+              "title": "Time a promotion",
+              "body": "In the tiered connector a secondary hit may need staging through the CPU tier before GPU transfer. A pending promotion cannot satisfy a read. Estimate startup plus bytes divided by effective bandwidth for each serial hop. Include queueing and overlap in measurements. Test failed promotions as well as hits."
+            },
+            {
+              "title": "Inspect your installed copy",
+              "body": "Use the Ubuntu shell from Connect. Each snippet locates the existing virtual environment. The line numbers refer to vLLM 0.35.0. Use the linked source when versions differ. Reading code does not enable a feature.",
+              "links": [
+                [
+                  "#first-token/connect",
+                  "Open an Ubuntu shell"
+                ]
+              ],
+              "commands": [
+                [
+                  "Ubuntu · source inspection",
+                  "cd \"$HOME/systems-lab\" &&\nVLLM_DIR=\"$(.venv/bin/python -I -B -c 'from importlib.util import find_spec; from pathlib import Path; print(Path(find_spec(\"vllm\").origin).parent)')\" &&\n.venv/bin/python -I -B -c 'from importlib.metadata import version; print(version(\"vllm\"))' &&\nsed -n '428,455p' \"$VLLM_DIR/v1/core/kv_cache_manager.py\"\nsed -n '765,796p' \"$VLLM_DIR/v1/core/block_pool.py\"\nsed -n '724,750p' \"$VLLM_DIR/v1/kv_offload/tiering/manager.py\""
+                ]
+              ]
+            }
+          ],
+          "proof": "Draw a page table for a sequence with a shared prefix. Explain when the last reference disappears and how a pending read differs from a miss.",
+          "lesson": 13,
+          "q": 30,
+          "resources": [
+            {
+              "title": "KV allocation",
+              "url": "https://github.com/vllm-project/vllm/blob/v0.35.0/vllm/v1/core/kv_cache_manager.py#L428",
+              "description": "Read allocate_slots and follow one growth step."
+            },
+            {
+              "title": "GPU block table",
+              "url": "https://github.com/vllm-project/vllm/blob/v0.35.0/vllm/v1/worker/gpu/block_table.py",
+              "description": "Locate the mapping between sequence positions and physical slots."
+            },
+            {
+              "title": "Block pool",
+              "url": "https://github.com/vllm-project/vllm/blob/v0.35.0/vllm/v1/core/block_pool.py#L765",
+              "description": "Trace eviction, reference counts and hash invalidation."
+            },
+            {
+              "title": "Offloading guide",
+              "url": "https://github.com/vllm-project/vllm/blob/v0.35.0/docs/features/kv_offloading_usage.md",
+              "description": "Compare host memory, tiered and direct file configurations."
+            },
+            {
+              "title": "Tier lookup",
+              "url": "https://github.com/vllm-project/vllm/blob/v0.35.0/vllm/v1/kv_offload/tiering/manager.py#L724-L750",
+              "description": "Distinguish hit, pending, retry and miss."
+            },
+            {
+              "title": "Promotion tests",
+              "url": "https://github.com/vllm-project/vllm/blob/v0.35.0/tests/v1/kv_offload/tiering/test_tiering_offloading.py#L371-L425",
+              "description": "Compare failure with a completed copy."
+            },
+            {
+              "title": "Modular · KV cache offloading",
+              "url": "https://handbook.modular.com/inference-optimization/kv-cache-offloading/",
+              "description": "Estimate memory before choosing a storage tier."
+            }
+          ]
+        },
+        {
+          "id": "routing",
+          "label": "Multi-host",
+          "title": "Can a router trust its cache map?",
+          "intro": "A worker stores a prefix and sends an event. A moment later it evicts the block. The gateway has only seen the first event. Predict where it sends the next request.",
+          "experiment": "routing",
+          "blocks": [
+            {
+              "title": "Separate hints from state",
+              "body": "A subscriber uses block hashes and parent relationships to index potential prefix matches. An eviction removes the relevant mapping. A reset clears stale state for that worker. Events describe availability. Transporting the tensors is a separate operation. Recheck the actual cache before reusing a block."
+            },
+            {
+              "title": "Choose a placement policy",
+              "body": "Consistent hashing maps session keys to workers while limiting remaps when membership changes. A popular session can still overload a replica. Test affinity, two-choice load balancing and prefix-aware placement on identical arrivals. Delay a removal event and then remove a worker. Fall back to a healthy worker if a hint becomes invalid.",
+              "links": [
+                [
+                  "#first-token/replay",
+                  "Run the three-policy replay"
+                ]
+              ]
+            },
+            {
+              "title": "Split prefill and decode",
+              "body": "Separate workers can keep long prefills from stalling decode. They must agree on model identity and transfer compatible KV state before generation. Compare the avoided interference against transfer setup, bytes and queueing. Model the handoff with two simulated workers before attempting a two-host run. A single-GPU exercise cannot establish cross-host performance."
+            },
+            {
+              "title": "Inspect your installed copy",
+              "body": "Use the Ubuntu shell from Connect. Each snippet locates the existing virtual environment. The line numbers refer to vLLM 0.35.0. Use the linked source when versions differ. Reading code does not enable a feature.",
+              "links": [
+                [
+                  "#first-token/connect",
+                  "Open an Ubuntu shell"
+                ]
+              ],
+              "commands": [
+                [
+                  "Ubuntu · source inspection",
+                  "cd \"$HOME/systems-lab\" &&\nVLLM_DIR=\"$(.venv/bin/python -I -B -c 'from importlib.util import find_spec; from pathlib import Path; print(Path(find_spec(\"vllm\").origin).parent)')\" &&\n.venv/bin/python -I -B -c 'from importlib.metadata import version; print(version(\"vllm\"))' &&\ngrep -nE '^class (BlockStored|BlockRemoved|AllBlocksCleared)' \"$VLLM_DIR/distributed/kv_events.py\"\nsed -n '57,82p' \"$VLLM_DIR/distributed/kv_events.py\""
+                ]
+              ]
+            }
+          ],
+          "proof": "Propose one routing fallback that preserves correctness when an event is lost. State how you would detect stale hints and measure wasted work.",
+          "lesson": 16,
+          "q": 32,
+          "resources": [
+            {
+              "title": "Event types",
+              "url": "https://github.com/vllm-project/vllm/blob/v0.35.0/vllm/distributed/kv_events.py#L57-L151",
+              "description": "Compare store, remove and clear events."
+            },
+            {
+              "title": "Subscriber example",
+              "url": "https://github.com/vllm-project/vllm/blob/v0.35.0/examples/features/kv_events/kv_events_subscriber.py",
+              "description": "Trace how a consumer decodes a batch of events."
+            },
+            {
+              "title": "AIBrix · KV synchronization",
+              "url": "https://aibrix.readthedocs.io/latest/features/scaling-performance/kv-event-sync.html",
+              "description": "Follow the index update to the gateway."
+            },
+            {
+              "title": "Consistent hashing",
+              "url": "https://www.envoyproxy.io/docs/envoy/latest/intro/arch_overview/upstream/load_balancing/load_balancers",
+              "description": "Compare a hash ring with least-request routing."
+            },
+            {
+              "title": "Disaggregated prefilling",
+              "url": "https://docs.vllm.ai/en/stable/features/disagg_prefill/",
+              "description": "Study the experimental handoff and its latency tradeoffs."
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "weeks": [
+    {
+      "title": "Trace one request",
+      "goal": "Sketch a path from input text to the first visible output. Use the paper exercises or the local replay until your workstation is ready.",
+      "sessions": [
+        [
+          "From text to a prediction",
+          "Pick a two-word prompt. Sketch token IDs, embeddings, attention, logits and the next-token distribution. Identify what a training step would change.",
+          "#lesson/11"
+        ],
+        [
+          "Follow a connection",
+          "Write the local and remote endpoints of the SSH tunnel. Test service discovery from the Mac or explain which side owns each port.",
+          "#first-token/connect"
+        ],
+        [
+          "Separate the clocks",
+          "Record headers, first content and completion for one short stream. Use the loopback mock in Replay if you have no model.",
+          "#first-token/stream"
+        ],
+        [
+          "Size a request",
+          "Derive the bytes per token from the model shape. Compare 512 and 4,096 tokens. Explain what you left out.",
+          "#first-token/memory"
+        ],
+        [
+          "Draw the whole path",
+          "Place the client, gateway, engine, scheduler, GPU and return stream on one diagram. Mark the gateway bypass used for streaming.",
+          "#lesson/16"
+        ]
+      ],
+      "resources": [],
+      "experiment": ""
+    },
+    {
+      "title": "Find the limiting resource",
+      "goal": "Build a cost model before timing the system. Write down the observation that would disprove each prediction.",
+      "sessions": [
+        [
+          "Count the work",
+          "Estimate the time to read 1 GB at an effective 500 GB/s. Then time 2 billion operations at 10 trillion per second. Which bound dominates?",
+          "#lesson/12"
+        ],
+        [
+          "Sketch the roofline",
+          "Divide peak operations per second by bytes per second. Plot the crossover. Explain how batching changes work per byte of weights.",
+          "#lesson/12"
+        ],
+        [
+          "Compare phases",
+          "Compare parallel work in prompt processing with generating a single token per stream. Predict when long-context KV reads matter.",
+          "#lesson/13"
+        ],
+        [
+          "Shrink the cache",
+          "Change the KV head count while holding query heads fixed. Compare MHA, GQA and MQA. Explain why latent compression needs its own formula.",
+          "#first-token/memory"
+        ],
+        [
+          "Defend an estimate",
+          "Explain what FlashAttention, a sliding window and a paged allocator each change. Name the bytes or operations saved and a cost that remains.",
+          "#question/30"
+        ]
+      ],
+      "resources": [],
+      "experiment": ""
+    },
+    {
+      "title": "Measure before tuning",
+      "goal": "Build a private baseline dashboard. Keep a small set of raw samples so you can explain what every graph means.",
+      "sessions": [
+        [
+          "Choose a target",
+          "Define a successful request with a deadline and a minimum quality score. Decide whether a timeout, rejection or cancellation counts against it.",
+          "#lesson/9"
+        ],
+        [
+          "Check the scrape",
+          "Generate one stream. Compare the before and after counters and the scrape health of the server. Mark any missing measurements.",
+          "#first-token/observe"
+        ],
+        [
+          "Build a Grafana view",
+          "Use the existing Prometheus data source. Graph waiting and running requests, output tokens per second and errors. Place GPU usage underneath on the same clock.",
+          "#lesson/8"
+        ],
+        [
+          "Read the tail",
+          "Graph time to first token (TTFT) and inter-token latency (ITL) separately. Change the quantile from 0.95 to 0.50 and 0.99. Report sample counts.",
+          "#first-token/observe"
+        ],
+        [
+          "Test a failure",
+          "Run the synthetic alert test. Draw what would disappear if the collector went down with the server. Save the baseline and define a rollback threshold.",
+          "#question/16"
+        ]
+      ],
+      "resources": [],
+      "experiment": ""
+    },
+    {
+      "title": "Build two serving paths",
+      "goal": "Compare the existing vLLM pipeline with an isolated SGLang pipeline. Use matching requests and model revisions. Source traces count as design work only.",
+      "sessions": [
+        [
+          "Baseline vLLM",
+          "Record the installed version, model, context limit and precision. Run a short direct request and record client and server times.",
+          "#first-token/stream"
+        ],
+        [
+          "Trace one page",
+          "Follow token 35 through a logical block table, physical allocation and attention read. Find the allocation and execution code by following the linked source.",
+          "#internals/cache"
+        ],
+        [
+          "Read both schedulers",
+          "Trace one decode and one waiting prompt through vLLM and SGLang. Identify where a batch becomes eligible to run and where capacity is checked.",
+          "#internals/scheduler"
+        ],
+        [
+          "Try a second engine",
+          "If a separate compatible GPU environment is available, start SGLang on loopback. Confirm readiness and repeat the same workload. Otherwise write an equivalent test plan.",
+          "#internals/scheduler"
+        ],
+        [
+          "Compare like for like",
+          "Compare direct vLLM with SGLang using identical token limits and preprocessing. As a third path, measure gateway overhead using complete responses for both sides.",
+          "#lesson/15"
+        ]
+      ],
+      "resources": [],
+      "experiment": ""
+    },
+    {
+      "title": "Put a bound on waiting",
+      "goal": "Explain how the backlog grows. The burst model sends no traffic. Its fixed slots represent a simplified service with a finite waiting room.",
+      "sessions": [
+        [
+          "Set admission limits",
+          "Model a burst of 16 clients and eight slots. Predict the last completion. Reduce the queue and count which requests never enter.",
+          "#lesson/10"
+        ],
+        [
+          "Separate load models",
+          "Contrast sending at fixed intervals with replacing a request each time one finishes. Which hides load when the service slows down?",
+          "#first-token/replay"
+        ],
+        [
+          "Cross 1,000 virtual arrivals",
+          "Try 1,024 clients with two queue limits in the simulator. Report completions, rejections and p50, p95 and p99 for admitted work. Show how dropping requests changes the tail.",
+          "#question/36"
+        ],
+        [
+          "Check real capacity cautiously",
+          "On an idle private lab, inspect the bounded benchmark and start with one request. Increase only with headroom. Stop on errors or queue growth. Never aim the burst model’s numbers at a live endpoint.",
+          "#lesson/15"
+        ],
+        [
+          "Write the result",
+          "Compare requests meeting the deadline per second with raw throughput. State which counts describe clients, queued requests and concurrent GPU sequences.",
+          "#question/19"
+        ]
+      ],
+      "resources": [],
+      "experiment": "burst"
+    },
+    {
+      "title": "Spend the token budget",
+      "goal": "Use the same trace for each policy. Save a counterexample where a more aggressive optimization hurts another request.",
+      "sessions": [
+        [
+          "Allocate a mixed step",
+          "Start four streams and add a 20-token prompt. Vary the scheduler cap and trace the remaining work over two steps.",
+          "#internals/scheduler"
+        ],
+        [
+          "Choose a chunk size",
+          "Predict the change in TTFT and ITL if long prompts take larger chunks. Trace where continuous batching can refill a slot.",
+          "#question/31"
+        ],
+        [
+          "Measure prefix reuse",
+          "Compare repeated system prompts with unique prefixes. Test identical and stale hints. On an isolated engine, compare cache enabled and disabled with matched warmup.",
+          "#first-token/replay"
+        ],
+        [
+          "Handle a full pool",
+          "Draw three KV pages. Pin one active page. Evict the least recently used idle block, then replay a long request that needs it. Compare hit rate and recompute time.",
+          "#internals/cache"
+        ],
+        [
+          "Set a transfer threshold",
+          "Estimate when a CPU or storage hit costs more than recomputation. Include startup, both transfer hops and the wait for promotion.",
+          "#internals/cache"
+        ]
+      ],
+      "resources": [
+        {
+          "title": "vLLM · Prefix cache design",
+          "url": "https://docs.vllm.ai/en/stable/design/prefix_caching/",
+          "description": "Follow the block hash, free list and eviction example."
+        }
+      ],
+      "experiment": ""
+    },
+    {
+      "title": "Trade speed for accuracy carefully",
+      "goal": "Set an evaluation rule before choosing a smaller model or precision. Make the comparison against the same prompts and outputs.",
+      "sessions": [
+        [
+          "Build a small evaluation set",
+          "Write ten synthetic tasks with expected answers, an output cap and a scoring rule. Include a long prompt and a case where truncation changes the answer.",
+          "#lesson/15"
+        ],
+        [
+          "Count quantized bytes",
+          "Estimate the weight payload of a billion parameters in 16-bit, FP8 and INT4 representations. Add the cost of group scales. Check kernel and device compatibility.",
+          "#question/34"
+        ],
+        [
+          "Choose a quantizer",
+          "Compare AWQ and GPTQ as weight quantization methods. Identify calibration data, affected layers and how you would detect a regression. Separate weight and KV precision.",
+          "#question/34"
+        ],
+        [
+          "Hand off a draft",
+          "Walk through three proposals. Move the first mismatch and identify the correction, invalidated slots and bonus token. Trace how asynchronous scheduling reconciles rejected work.",
+          "#internals/speculation"
+        ],
+        [
+          "Locate the break-even point",
+          "Suppose draft and verification together cost 18 ms and ordinary decode costs 8 ms per token. How many tokens per verified step do you need on average? Test a low acceptance workload.",
+          "#question/33"
+        ]
+      ],
+      "resources": [
+        {
+          "title": "vLLM · Quantization",
+          "url": "https://docs.vllm.ai/en/stable/features/quantization/",
+          "description": "Check which methods have compatible kernels for the device you intend to use."
+        },
+        {
+          "title": "AWQ · Activation-aware weight quantization",
+          "url": "https://arxiv.org/abs/2306.00978",
+          "description": "Follow how activation statistics help identify important weight channels and choose their scaling."
+        },
+        {
+          "title": "GPTQ · Post-training quantization",
+          "url": "https://arxiv.org/abs/2210.17323",
+          "description": "Trace how an estimated second-order error guides compensation for quantizing weights."
+        }
+      ],
+      "experiment": "",
+      "blocks": [
+        {
+          "title": "Why can fewer bits be slower?",
+          "body": "A 4-bit weight needs half a byte before scales and padding. A billion weights take about 0.5 GB. An FP8 value takes one byte and an FP16 value takes two. Shrinking the weights can save bandwidth. Unpacking weights and converting them for arithmetic takes time. A small batch can benefit while a compute-limited batch slows down.",
+          "after": "AWQ uses activation statistics to protect important weight channels through scaling. GPTQ uses approximate curvature to adjust remaining weights as it quantizes a layer. Test both on held-out tasks. A run that stops early on errors can look deceptively fast."
+        }
+      ]
+    },
+    {
+      "title": "Scale a service",
+      "goal": "Design the control loop separately from the path of a request. Compare one host with a hypothetical second host and record your assumptions.",
+      "sessions": [
+        [
+          "Place a replica",
+          "Inspect the CPU demonstration deployment. Draw a GPU pod with requests, readiness and model loading. Keep the existing GPU service outside this exercise.",
+          "#lesson/6"
+        ],
+        [
+          "Scale on queue depth",
+          "Use an external metric for total waiting requests and target ten per ready replica. At 45 waiting, predict the steady-state count. Account for the metrics adapter, warmup and stabilization.",
+          "#lesson/6"
+        ],
+        [
+          "Lose an event",
+          "Trace an eviction that reaches the router late. Compare consistent hashing, affinity and load-aware placement. Mark the worker-side validation step.",
+          "#internals/routing"
+        ],
+        [
+          "Split prefill and decode",
+          "Estimate transfer time from KV bytes and link throughput. Compare it with the saved queue delay. List compatibility checks before moving real state.",
+          "#internals/routing"
+        ],
+        [
+          "Plan for partial failure",
+          "Interrupt a hypothetical stream after visible output. Decide when a retry can duplicate text, how to release resources and what to show the client.",
+          "#lesson/5"
+        ]
+      ],
+      "resources": [],
+      "experiment": "",
+      "blocks": [
+        {
+          "title": "Predict a scaling decision",
+          "body": "A queue contains 45 requests. Each ready replica should carry ten. The ideal count is the ceiling of 45 ÷ 10, or five. A Kubernetes Horizontal Pod Autoscaler (HPA) can use an external queue metric with an AverageValue target. The metric adapter, readiness checks and scaling policy control what the cluster can actually do.",
+          "after": "If traffic exceeds service by four requests per second and a new model takes 30 seconds to load, roughly 120 more requests arrive than can finish during startup. Decide whether the service should queue, shed load or keep capacity warm."
+        }
+      ]
+    },
+    {
+      "title": "Route by quality and cost",
+      "goal": "Build a small admission rule. Choose the cheapest qualified model after enforcing the context window, an output reservation, a quality floor and a latency target.",
+      "sessions": [
+        [
+          "Price useful output",
+          "Divide the total serving cost over an hour by requests meeting quality and deadline targets. At $2 per hour, compare 100 and 1,000 useful responses. Include idle time and retries.",
+          "#lesson/15"
+        ],
+        [
+          "Reserve tokens",
+          "Count the rendered prompt with the selected tokenizer. Reserve the input plus maximum output against the user’s remaining quota atomically. Reject excess work and refund unused tokens on completion.",
+          "#question/35"
+        ],
+        [
+          "Write the router",
+          "Translate the calculator below into a function. Filter by context, quality and p95 deadline before minimizing estimated spend. Test the case where neither model qualifies.",
+          "#question/35"
+        ],
+        [
+          "Compare local runners",
+          "Try one synthetic prompt in an available Ollama or LM Studio runtime. Inspect how LiteLLM could normalize the client interface. Verify the model, template and token count at each boundary.",
+          "#first-token/stream"
+        ],
+        [
+          "Choose an edge target",
+          "Compare ONNX Runtime execution providers, TensorRT on a compatible NVIDIA GPU and WebLLM in a WebGPU browser. Pick one supported model. Budget download bytes, cold start, memory, steady speed and quality.",
+          "#lesson/12"
+        ]
+      ],
+      "resources": [
+        {
+          "title": "Ollama · List models",
+          "url": "https://docs.ollama.com/api/tags",
+          "description": "Run a local model and identify the endpoint."
+        },
+        {
+          "title": "LM Studio · Model discovery",
+          "url": "https://lmstudio.ai/docs/developer/openai-compat/models",
+          "description": "Check which models are visible to an OpenAI-compatible client."
+        },
+        {
+          "title": "LiteLLM · Gateway",
+          "url": "https://docs.litellm.ai/docs/",
+          "description": "See how a client request maps to different providers."
+        },
+        {
+          "title": "ONNX Runtime",
+          "url": "https://onnxruntime.ai/docs/",
+          "description": "Check graph compatibility and execution providers."
+        },
+        {
+          "title": "NVIDIA TensorRT",
+          "url": "https://docs.nvidia.com/deeplearning/tensorrt/latest/",
+          "description": "Identify which optimizations require supported NVIDIA hardware."
+        },
+        {
+          "title": "WebLLM",
+          "url": "https://webllm.mlc.ai/",
+          "description": "Explore browser inference with WebGPU."
+        }
+      ],
+      "experiment": "cost",
+      "blocks": [
+        {
+          "title": "Compare local endpoints on the Mac",
+          "body": "Use the command for the runner you already have running. These read-only requests list models on the usual loopback ports. A refused connection can simply mean the server is off or uses another port. Keep any access credentials in your terminal.",
+          "commands": [
+            [
+              "Mac · Ollama",
+              "curl -qfsS --noproxy '*' http://127.0.0.1:11434/api/tags"
+            ],
+            [
+              "Mac · LM Studio",
+              "curl -qfsS --noproxy '*' http://127.0.0.1:1234/v1/models"
+            ]
+          ],
+          "after": "Use a fixed synthetic prompt such as “Count from one to four.” Compare the first run with a warm run. Record template, token limits, model build and precision. A gateway like LiteLLM can simplify client calls, but matching API shapes does not guarantee identical work."
+        },
+        {
+          "title": "Decide where inference belongs",
+          "body": "Start with where the bytes live. ONNX Runtime executes compatible model graphs using execution providers for different hardware. TensorRT optimizes a compatible model for NVIDIA hardware. WebLLM brings supported models to a WebGPU browser, where a first visit can include a large model download.",
+          "after": "For an offline application, measure time from launch to the first useful output, including loading and any compilation. Repeat with cached assets. Compare memory, power and quality under the same task. An endpoint benchmark alone misses this startup cost."
+        }
+      ]
+    },
+    {
+      "title": "Publish a reproducible benchmark",
+      "goal": "Produce a report someone else can reproduce with synthetic data. Keep your actual service private. Share a sanitized report only after reviewing it.",
+      "sessions": [
+        [
+          "Choose one claim",
+          "Read a paper on paging, batching or attention. Extract its workload, baseline, metric and hardware. State one smaller claim you can test.",
+          "#lesson/14"
+        ],
+        [
+          "Freeze the comparison",
+          "Record model revision, engine version, precision, token lengths, arrival schedule, warmup, trial count, seed and stop conditions. Change one variable.",
+          "#lesson/15"
+        ],
+        [
+          "Repeat and challenge",
+          "Alternate baseline and candidate runs. Include an unfavorable workload. Separate simulated arrivals, local HTTP measurements and GPU runs in the results.",
+          "#first-token/replay"
+        ],
+        [
+          "Write the report",
+          "Report sample size, p50/p95/p99 TTFT, ITL and total time, queue depth, tokens per second, errors, quality, cost and deadline success. Mark unavailable metrics explicitly.",
+          "#first-token/observe"
+        ],
+        [
+          "Review before sharing",
+          "Reproduce from a clean checkout. Include synthetic inputs and commands. Remove personal names, paths, hostnames, network addresses, tokens, private prompts and raw logs. Close with one limitation and a rollback rule.",
+          "#stories"
+        ]
+      ],
+      "resources": [],
+      "experiment": "",
+      "blocks": [
+        {
+          "title": "Start the report",
+          "body": "Use the blank Markdown template to share your method and results. It contains no notes or machine details from this site. If you have only run the simulator, report a simulation and include the assumptions. Copying a service URL or raw terminal output can reveal private information.",
+          "download": "benchmark-report.md"
+        }
+      ]
+    }
+  ]
+}

@@ -7,13 +7,13 @@ const keys = { mastery: 'systems-v2-mastered', setup: 'sys-setup', ratings: 'sys
 const memory = new Map();
 const unsaved = new Set();
 const navGroups = [
-  { label: 'Workspace', items: [['overview', 'Overview', 'overview'], ['curriculum', 'Curriculum', 'book']] },
-  { label: 'Workbench', items: [['setup', '4090 setup', 'workstation'], ['labs', 'Lab notebook', 'notebook']] },
+  { label: 'Workspace', items: [['overview', 'Overview', 'overview'], ['curriculum', 'Curriculum', 'book'], ['plan','10-week plan','calendar']] },
+  { label: 'Workbench', items: [['first-token', 'First-token lab', 'terminal'], ['internals', 'vLLM internals', 'layers'], ['setup', '4090 setup', 'workstation'], ['labs', 'Lab notebook', 'notebook']] },
   { label: 'Practice', items: [['interview', 'Interview gym', 'interview'], ['stories', 'Project stories', 'stories']] }
 ];
 const sectionLabels = Object.fromEntries(navGroups.flatMap(group => group.items.map(([id, label]) => [id, label])));
 sectionLabels.progress = 'Your progress';
-let course, lessons, tracks, questions;
+let course, lessons, tracks, questions, workbook;
 let route = { view: 'overview', arg: '' };
 let questionSearch = '', questionFilter = 'all', selectedPlan = 0;
 let storageAvailable = true, searchAfterRoute = false;
@@ -197,12 +197,12 @@ function overview() {
       <h1 id="hero-title">Build it. Operate it.<br><span>Understand it.</span></h1>
       <p class="hero-description">${esc(course.intro.description)}</p>
       <div class="hero-actions">${buttonLink('#lesson/' + lesson.id, started ? 'Continue learning' : 'Start learning', 'play')}
-        <span class="hero-meta">${lessons.length} lessons <i></i> ${tracks.length} tracks</span>
+        ${buttonLink('#first-token', 'First-token lab', 'terminal', true)}
       </div>
     </div></section>
     <section class="page-section" aria-label="${esc(course.overview.title)}">${sectionHead('Learning tracks', textLink('#curriculum', 'View curriculum'))}
       <div class="track-grid">${tracks.map(trackCard).join('')}</div></section>
-    <section class="page-section">${sectionHead('Study plan')}
+    <section class="page-section">${sectionHead('Study plan', textLink('#plan', '10-week inference plan'))}
       <div class="plan-grid"><article class="surface plan-surface">
         <div class="plan-tabs" role="tablist" aria-label="Study schedule">${course.overview.studyPlan.map((plan, i) => `<button type="button" role="tab" id="plan-tab-${i}" aria-controls="plan-panel-${i}" aria-selected="${i === selectedPlan}" tabindex="${i === selectedPlan ? 0 : -1}" data-plan="${i}">${esc(i === 2 ? 'Daily session' : plan.title)}</button>`).join('')}</div>
         ${course.overview.studyPlan.map((plan, i) => `<div class="plan-panel" id="plan-panel-${i}" role="tabpanel" tabindex="0" aria-labelledby="plan-tab-${i}" ${i === selectedPlan ? '' : 'hidden'}>${i === 2 ? `<h3>${esc(plan.title)}</h3>` : ''}${planContent(plan, i)}</div>`).join('')}
@@ -222,6 +222,7 @@ function courseIndex(isLab) {
   const description = isLab ? course.labs.description : course.curriculum.description;
   return pageHead(isLab ? 'Lab notebook' : 'Curriculum', description) +
     trackFilters(isLab ? 'labs' : 'curriculum', selected) +
+    (isLab ? labPrompt() : bookGuide()) +
     tracks.filter(t => selected === 'all' || selected === t.id).map(t => {
       const group = ofTrack(t.id);
       return `<section class="page-section list-section">
@@ -243,24 +244,23 @@ function lessonPage(lesson, isLab) {
   const t = trackById(lesson.track);
   const context = `<div class="lesson-meta">${trackLabel(t)}<i></i>${mono(`${isLab ? 'Experiment' : 'Lesson'} ${pad(lesson.id)} / ${pad(lessons.length)}`)}</div>`;
   const head = pageHead(lesson.title, lesson.summary, context);
-  const noteKey = 'sys-lab-' + (lesson.id - 1);
-  const experiment = `<article class="surface reading-block"><div class="block-heading">${iconTile('experiment', 'violet', true)}<h2>Experiment</h2></div>
-      <p class="prose">${esc(lesson.experiment)}</p>${isLab ? noteBox(noteKey, 'Lab notes', course.labs.notePlaceholder) :
-      `<details class="inline-notes"><summary>${icon('notebook')}Lab notes${icon('down')}</summary>${noteBox(noteKey, 'Commands, measurements and results', course.labs.notePlaceholder)}</details>`}</article>`;
+  const experiment = lessonExperiment(lesson, isLab);
   if (isLab) {
     return `<div class="reading">${head}${experiment}<div class="return-line">${textLink('#lesson/' + lesson.id, 'Open the full lesson')}</div>${lessonNavigation(lesson, 'lab')}</div>`;
   }
   const checked = mastered().includes(lesson.id - 1);
   return `<div class="reading">${head}
-    <section class="surface reading-block"><div class="block-heading">${iconTile('book', 'blue', true)}<h2>Read / watch</h2><span class="block-count">${lesson.resources.length} resources</span></div>
-    <div class="resources">${lesson.resources.map(res => `<a class="resource-row" href="${esc(res.url)}" target="_blank" rel="noopener noreferrer"><span><strong>${esc(res.title)}</strong><span>${esc(res.description)}</span></span>${icon('link')}</a>`).join('')}</div></section>
-    ${experiment}<section class="surface reading-block"><div class="block-heading">${iconTile('target', 'green', true)}<h2>Mastery check</h2></div><p class="prose">${esc(lesson.mastery)}</p>
+    <section class="surface reading-block principle"><div class="block-heading">${iconTile('book','blue',true)}<h2>${esc(lesson.guide.question)}</h2></div>
+      ${prose(lesson.guide.reason)}${prose(lesson.guide.example)}${prose(lesson.guide.extra)}</section>
+    ${experiment}${sources(lesson.resources, 'Read / watch',bookGuide(lesson.id))}${lessonPractice(lesson)}
+    <section class="surface reading-block"><div class="block-heading">${iconTile('target', 'green', true)}<h2>Mastery check</h2></div><p class="prose">${esc(lesson.mastery)}</p>
     <label class="check-row mastery"><input type="checkbox" data-mark="mastery" data-index="${lesson.id - 1}" ${checked ? 'checked' : ''}><span>I can explain and demonstrate this</span></label></section>
     ${lessonNavigation(lesson, 'lesson')}</div>`;
 }
 function setupPage() {
   const w = course.workstation, selected = setupDone();
   return `<div class="reading">${pageHead(w.title, w.description, `<div class="lesson-meta">${icon('workstation')}4090 setup</div>`)}
+    ${labPrompt()}
     <section class="surface reading-block"><div class="block-heading"><h2>Workstation checklist</h2><span class="block-count" id="setup-count">${selected.length} / ${w.steps.length} complete</span></div>
     <div id="setup-meter" class="setup-meter">${bar(selected.length, w.steps.length)}</div>
     <ol class="setup-list">${w.steps.map((step, i) => `<li><label class="check-row"><input type="checkbox" data-mark="setup" data-index="${i}" ${selected.includes(i) ? 'checked' : ''}><span>${esc(step.title)}</span></label>
@@ -331,7 +331,7 @@ function practicePage(q) {
     <section class="surface reading-block rating-panel"><div><h2>How did you do?</h2><p>Rate your answer to continue to the next question.</p></div>
       <div class="button-row"><button class="btn secondary" data-rate="review">${icon('review')}Needs review</button><button class="btn secondary solid-choice" data-rate="solid">${icon('circleCheck')}Can explain independently</button></div>
       <span class="rating-total">${questions.filter(item => questionRating(item.id) === 'solid').length} / ${total} rated solid</span></section>
-    <div class="return-line">${textLink('#interview', 'Back to question bank')}</div></div>`;
+    ${practiceLinks(q.id)}<div class="return-line">${textLink('#interview', 'Back to question bank')}</div></div>`;
 }
 function storyCount() {
   return course.stories.prompts.filter((_, i) => note('sys-story-' + i).trim()).length;
@@ -349,13 +349,14 @@ function progressPage() {
   const solid = questions.filter(q => questionRating(q.id, values) === 'solid').length;
   const review = questions.filter(q => questionRating(q.id, values) === 'review');
   const notebookCount = lessons.filter(m => note('sys-lab-' + (m.id - 1)).trim()).length;
-  return pageHead('Your progress', 'Lesson mastery, workstation setup and interview practice on this device.') +
+  return pageHead('Your progress', 'Lessons, weekly sessions, lab work and interview practice saved on this device.') +
     `<section class="surface progress-overview"><div><div class="cap-label">${icon('book')}Curriculum mastery</div><h2>${done.length}<span> / ${lessons.length}</span></h2><p>modules mastered</p></div>
       <div class="progress-tracklist">${tracks.map(t => {
         const group = ofTrack(t.id), count = group.filter(m => done.includes(m.id - 1)).length;
         return `<a href="#curriculum/${t.id}" class="${t.id}"><span>${trackLabel(t)}${mono(count + ' / ' + group.length)}</span>${bar(count, group.length)}</a>`;
       }).join('')}</div></section>
     <div class="progress-grid">${[
+      ...['plan', 'first-token', 'internals'].map((key,i) => [key,['calendar','terminal','layers'][i],sectionLabels[key],pathDone(key).length,pathTotal(key),i ? 'steps complete' : 'sessions complete']),
       ['setup','workstation','4090 setup',ready,course.workstation.steps.length,'steps complete'],
       ['interview','interview','Interview gym',solid,questions.length,'rated solid'],
       ['labs','notebook','Lab notebook',notebookCount,lessons.length,'labs with notes'],
@@ -428,6 +429,26 @@ function renderPage(moveFocus = true) {
     case 'curriculum': html = courseIndex(false); break;
     case 'labs': html = courseIndex(true); break;
     case 'setup': html = setupPage(); break;
+    case 'plan': {
+      const done = pathDone('plan');
+      const pending = workbook.weeks.findIndex((w,i) => w.sessions.some((_,n) => !done.includes(i * 5 + n)));
+      const index = route.arg ? id - 1 : Math.max(0,pending);
+      if (workbook.weeks[index]) {
+        label = 'Week ' + pad(index + 1);
+        html = studyWeek(index);
+      }
+      break;
+    }
+    case 'first-token':
+    case 'internals': {
+      const units = workbook.paths[route.view].units;
+      const index = route.arg ? units.findIndex(u => u.id === route.arg) : 0;
+      if (units[index]) {
+        label = units[index].label;
+        html = unitPage(route.view,index);
+      }
+      break;
+    }
     case 'interview':
       if (Object.hasOwn(ratingNames, route.arg) && route.arg !== '') questionFilter = route.arg;
       html = interviewBank();
@@ -462,6 +483,8 @@ function renderPage(moveFocus = true) {
     html = pageHead(label, 'This study page could not be found.') + buttonLink('#overview', 'Open overview');
   }
   main.innerHTML = html;
+  syncPath();
+  main.querySelectorAll('[data-sim]').forEach(updateExperiment);
   main.classList.toggle('overview-page', route.view === 'overview');
   paintRail();
   paintCrumbs(label);
@@ -523,6 +546,10 @@ document.addEventListener('click', event => {
   if (event.target.closest('#rail a')) closeNav(false);
   const button = event.target.closest('button');
   if (!button || !course) return;
+  if (button.hasAttribute('data-copy-snippet')) {
+    copyText(button, button.closest('.code-block').querySelector('code').textContent);
+    return;
+  }
   if (button.dataset.plan !== undefined) { setPlan(Number(button.dataset.plan)); return; }
   if (button.dataset.rate) {
     const values = ratings(), id = Number(route.arg);
@@ -560,6 +587,8 @@ document.addEventListener('click', event => {
 });
 document.addEventListener('input', event => {
   const input = event.target;
+  const simulation = input.closest('[data-sim]');
+  if (simulation) { updateExperiment(simulation); return; }
   if (input.id === 'question-search') {
     questionSearch = input.value;
     updateQuestionList();
@@ -570,6 +599,7 @@ document.addEventListener('input', event => {
 });
 document.addEventListener('change', event => {
   const input = event.target;
+  if (input.dataset.path) { markStep(input); return; }
   if (input.id === 'rating-filter') { questionFilter = input.value; updateQuestionList(); return; }
   if (!input.dataset.mark) return;
   const isMastery = input.dataset.mark === 'mastery', index = Number(input.dataset.index);
@@ -603,13 +633,14 @@ document.addEventListener('keydown', event => {
 window.addEventListener('storage', event => {
   if (!course) return;
   if (event.key && unsaved.has(event.key)) return;
-  if (event.key && /sys-(lab|answer|story)-\d+$/.test(event.key)) {
+  if (event.key && /^sys-(lab|answer|story|week|unit-[a-z-]+)-\d+$/.test(event.key)) {
     const field = document.getElementById(event.key);
     if (field && field !== document.activeElement) field.value = note(event.key);
     if (route.view === 'stories') $('#story-count').textContent = `${storyCount()} / ${course.stories.prompts.length} drafted`;
     if (!['progress', 'labs'].includes(route.view)) return;
   }
   if (['overview','curriculum','progress','labs'].includes(route.view)) { renderPage(false); return; }
+  syncPath();
   paintRail();
   document.querySelectorAll('[data-mark]').forEach(input => {
     input.checked = (input.dataset.mark === 'mastery' ? mastered() : setupDone()).includes(Number(input.dataset.index));
@@ -630,9 +661,11 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && $(
 
 async function loadCourse() {
   try {
-    const response = await fetch('./library.json');
-    if (!response.ok) throw new Error('Course data unavailable');
-    course = await response.json();
+    [course, workbook] = await Promise.all(['library', 'workbench'].map(async file => {
+      const response = await fetch('./' + file + '.json', { cache: 'no-cache' });
+      if (!response.ok) throw new Error('Course data unavailable');
+      return response.json();
+    }));
     lessons = course.curriculum.lessons;
     questions = course.interview.questions;
     tracks = course.overview.tracks;

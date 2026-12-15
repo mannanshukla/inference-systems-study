@@ -48,7 +48,55 @@
     "capstone": {
       "title": "Capstone: a private inference cloud",
       "text": "Mac → Tailscale / SSH tunnel → Ubuntu → gateway → vLLM → RTX 4090. Prometheus and Grafana observe the service. Add simulated workers for distributed exercises. Keep every service private; never publish your home GPU to the internet for this lab."
-    }
+    },
+    "ddia": [
+      [
+        8,
+        "What makes one request feel slow?",
+        "Latency and load",
+        1,
+        2
+      ],
+      [
+        5,
+        "Why can a second reader see an older value?",
+        "Replication lag",
+        5,
+        6
+      ],
+      [
+        16,
+        "Why does one popular key overwhelm a worker?",
+        "Partitioning and sharding",
+        6,
+        7
+      ],
+      [
+        4,
+        "Can two workers both claim the same job?",
+        "Transactions and isolation",
+        7,
+        8
+      ],
+      [
+        5,
+        "Can a pause outlast a lease?",
+        "Partial failure and clocks",
+        8,
+        9
+      ],
+      [
+        6,
+        "Which decisions need agreement?",
+        "Consistency and consensus",
+        9,
+        10
+      ]
+    ],
+    "editions": [
+      "https://www.oreilly.com/library/view/designing-data-intensive/9781491903063/",
+      "https://www.oreilly.com/library/view/designing-data-intensive-applications/9781098119058/"
+    ]
   },
   "workstation": {
     "title": "Bring the 4090 online",
@@ -76,11 +124,11 @@
       },
       {
         "title": "Serve a small model with vLLM on localhost",
-        "url": "https://docs.vllm.ai/"
+        "url": "https://docs.vllm.ai/en/stable/getting_started/quickstart/"
       },
       {
         "title": "Benchmark and collect application metrics",
-        "url": "https://docs.vllm.ai/"
+        "url": "https://docs.vllm.ai/en/stable/benchmarking/cli/"
       },
       {
         "title": "Install private Prometheus and Grafana",
@@ -95,20 +143,24 @@
         "url": "https://kubernetes.io/docs/tutorials/kubernetes-basics/"
       }
     ],
-    "commandTitle": "Safe initial commands",
+    "commandTitle": "New workstation only",
     "commands": [
       {
-        "code": "cat /etc/os-release\nsudo apt update\nsudo apt upgrade\nnvidia-smi\nfree -h\ndf -h\nip addr",
-        "note": "Install Tailscale from the official Linux instructions and authenticate. From the Mac, verify the tailnet connection and SSH into your Ubuntu user. Use ordinary SSH over Tailscale or explicitly configure Tailscale SSH according to its documentation."
+        "code": "cat /etc/os-release\nnvidia-smi\nfree -h\ndf -h\nip addr",
+        "note": "For a fresh installation, inspect the versions first. After a backup, use sudo apt update and review the proposed changes from sudo apt upgrade at the machine. Install Tailscale from the official Linux instructions and authenticate. From the Mac, verify the tailnet connection and SSH into your Ubuntu user. Use ordinary SSH over Tailscale or explicitly configure Tailscale SSH according to its documentation."
       },
       {
-        "code": "tailscale status\nssh YOUR_USER@YOUR_TAILNET_HOST\n# On Mac, forward a private model endpoint:\nssh -L 8000:127.0.0.1:8000 YOUR_USER@YOUR_TAILNET_HOST",
-        "note": "Use localhost bindings for Docker-published ports and model endpoints. Do not expose unauthenticated inference, Grafana or Prometheus to the public internet. Check tailnet access controls. Docker group access is effectively root-equivalent."
+        "code": "tailscale status\nprintf \"SSH destination (user@device) \" && IFS= read -r LAB_HOST",
+        "note": "Enter the destination only in Terminal. On macOS you can also run /Applications/Tailscale.app/Contents/MacOS/Tailscale status. Use localhost bindings for Docker-published ports and model endpoints. Do not expose unauthenticated inference, Grafana or Prometheus to the public internet. Check tailnet access controls. Docker group access is effectively root-equivalent."
+      },
+      {
+        "code": "ssh -N -L 127.0.0.1:18000:127.0.0.1:8000 \"${LAB_HOST:?Enter the SSH destination first}\"",
+        "note": "Run this in the same Mac terminal. Stop it with Control-C before opening the full tunnel in the first-token lab."
       }
     ]
   },
   "curriculum": {
-    "description": "Original learning resources, a practical experiment, and an oral mastery check for each module.",
+    "description": "Start with a question. Predict what the system will do, run a small experiment, then explain the result in your own words.",
     "lessons": [
       {
         "id": 1,
@@ -133,7 +185,21 @@
           }
         ],
         "experiment": "Update supported Ubuntu LTS after backing up. Verify nvidia-smi. Connect Mac and Ubuntu to your tailnet. SSH privately; do not expose SSH to the public internet. Inspect ps, free, df, journalctl and systemctl.",
-        "mastery": "Explain processes vs threads, virtual memory, file descriptors, system calls, SSH authentication and what Tailscale changes."
+        "mastery": "Explain processes vs threads, virtual memory, file descriptors, system calls, SSH authentication and what Tailscale changes.",
+        "guide": {
+          "question": "Which process answers a request on port 8000?",
+          "reason": "An IP address identifies a network interface and a port helps the operating system deliver traffic to a socket. A process holds an open socket through a numbered file descriptor. It asks the kernel to listen, accept connections and read bytes through system calls.",
+          "example": "A process has its own virtual address space. Threads inside it share that space, which lets them share a queue. SSH verifies the remote host and authenticates your account. A private network gives you a path to the host. The server still decides what addresses it listens on.",
+          "predict": "If a service listens only on Ubuntu’s loopback address, will a request to the Mac’s own loopback reach it?",
+          "answer": "Each machine owns a separate loopback interface. A local SSH forward can listen on the Mac and open a second connection from Ubuntu to the service.",
+          "terminal": "Ubuntu",
+          "code": "ss -lntp 'sport = :8000'\nsystemctl --user is-active systems-vllm.service\nfree -h\ndf -h \"$HOME\"",
+          "observe": "Find the listening address and process name if visible. A running service can still be warming up. Compare its state with the model listing in the connection lab.",
+          "practice": [
+            24
+          ],
+          "link": "connect"
+        }
       },
       {
         "id": 2,
@@ -150,10 +216,31 @@
             "title": "Cloudflare Learning",
             "url": "https://www.cloudflare.com/learning/",
             "description": "DNS, TCP, HTTP and TLS."
+          },
+          {
+            "title": "OpenSSH forwarding",
+            "url": "https://man.openbsd.org/ssh#L",
+            "description": "Follow a local port forward from the listening socket to the destination."
           }
         ],
         "experiment": "Run curl -v, ss -lntp, ip route, dig and tcpdump on your own lab traffic. Host a small HTTP endpoint on loopback and reach it via SSH forwarding.",
-        "mastery": "Explain DNS resolution, TCP handshake, TLS, reverse proxy, timeouts, streaming and backpressure."
+        "mastery": "Explain DNS resolution, TCP handshake, TLS, reverse proxy, timeouts, streaming and backpressure.",
+        "guide": {
+          "question": "When does the first word reach the screen?",
+          "reason": "A name lookup can resolve a host to an address. A TCP handshake establishes a byte stream. HTTPS then negotiates TLS to authenticate the endpoint and protect the bytes. A reverse proxy can accept the request and open its own connection upstream.",
+          "example": "HTTP headers can arrive before any text. Time to first token (TTFT) measures the wait from sending the request to the first streamed output at a chosen boundary. A slow reader can fill buffers and make the writer wait. That feedback is backpressure.",
+          "predict": "A response returns status 200 quickly. Can the text still arrive late?",
+          "answer": "Yes. A server can send headers before generation. Buffering or a slow connection can also delay the first content chunk. A chunk may contain multiple tokens.",
+          "terminal": "Ubuntu",
+          "code": "curl -qfsS --noproxy '*' -o /dev/null \\\n  -w 'Connect %{time_connect}s  First byte %{time_starttransfer}s  Total %{time_total}s\\n' \\\n  http://127.0.0.1:8000/v1/models",
+          "observe": "Label the three clock readings. This endpoint lists models. Compare the first byte here with the first content event in an actual stream.",
+          "practice": [
+            1,
+            9,
+            26
+          ],
+          "link": "stream"
+        }
       },
       {
         "id": 3,
@@ -173,7 +260,22 @@
           }
         ],
         "experiment": "Build a small API image. Compare host and container process views, mounts and network. Run an NVIDIA CUDA image compatible with your driver using --gpus all and nvidia-smi. Avoid privileged containers.",
-        "mastery": "Explain namespaces, cgroups, image layers, volumes, port publishing and GPU device access."
+        "mastery": "Explain namespaces, cgroups, image layers, volumes, port publishing and GPU device access.",
+        "guide": {
+          "question": "Why does localhost change inside a container?",
+          "reason": "A container runs processes on the host kernel. Namespaces give them separate views of process IDs, mounts and networking. Control groups account for resources and can enforce limits. An image supplies filesystem layers. A volume can keep data beyond one container’s lifetime.",
+          "example": "A process in a separate network namespace has its own loopback. Publishing a port connects the host to a container service. A GPU workload also needs the host driver and access to device files and compatible libraries.",
+          "predict": "What does a permission error from the Docker socket prove about the GPU?",
+          "answer": "It only tells you that the client cannot use that daemon socket. Check host GPU visibility independently. Keep the socket permissions intact and use the host virtual environment for the inference labs.",
+          "terminal": "Ubuntu",
+          "code": "nvidia-smi --query-gpu=name,memory.total --format=csv\ndocker --version\nsystemctl is-active docker\nif test -w /var/run/docker.sock; then\n  docker --host unix:///var/run/docker.sock version\nelse\n  echo 'Default socket unavailable. Continue with the host runtime.'\nfi",
+          "observe": "Separate the client version, daemon status and host GPU result. A version string alone cannot prove GPU access inside a container.",
+          "practice": [
+            10,
+            24
+          ],
+          "link": ""
+        }
       },
       {
         "id": 4,
@@ -195,10 +297,30 @@
             "title": "Go race detector",
             "url": "https://go.dev/doc/articles/race_detector",
             "description": "Detect races in concurrent code."
+          },
+          {
+            "title": "Envoy load balancing",
+            "url": "https://www.envoyproxy.io/docs/envoy/latest/intro/arch_overview/upstream/load_balancing/load_balancers",
+            "description": "Read the equal-weight least-request example and its two-choice rule."
           }
         ],
         "experiment": "Build a bounded worker queue with timeouts and cancellation. Add a thread-safe in-flight counter and tests. Implement P2C selection with health filtering. Run race tests if using Go.",
-        "mastery": "Explain mutex vs atomic, queue bounds, cancellation races, backpressure and why P2C balances load."
+        "mastery": "Explain mutex vs atomic, queue bounds, cancellation races, backpressure and why P2C balances load.",
+        "guide": {
+          "question": "What happens when two requests pick the same idle worker?",
+          "reason": "In-flight work is the number of requests admitted but not yet released. Reading that count and then changing it takes more than one step. Two callers can see the same old value. An atomic operation protects one update. A lock can protect a decision involving several fields.",
+          "example": "Power of two choices (P2C) samples two healthy workers and selects the less loaded one. This spreads decisions without scanning every worker. Bound the waiting queue, reserve a slot on admission and release it once on completion, error or cancellation.",
+          "predict": "If the client disconnects just as the worker finishes, should two cleanup paths decrement the count?",
+          "answer": "Only one path should own the release. Use a single cleanup block or an idempotent release operation. Test that every admitted request returns exactly one slot.",
+          "terminal": "Ubuntu",
+          "code": "python3 - <<'PY'\nfrom random import Random\nfor choices in (1, 2, 8):\n    rng, loads = Random(42), [0] * 8\n    for _ in range(48):\n        candidates = rng.sample(range(8), choices)\n        loads[min(candidates, key=loads.__getitem__)] += 1\n    print(choices, loads, 'peak', max(loads))\nPY",
+          "observe": "Compare the highest load for random choice, P2C and a full scan. All jobs here stay active and cost the same. Try changing job size or adding departures before generalizing.",
+          "practice": [
+            21,
+            9
+          ],
+          "link": ""
+        }
       },
       {
         "id": 5,
@@ -207,7 +329,12 @@
         "summary": "Reason about unreliable machines and durable state.",
         "resources": [
           {
-            "title": "DDIA",
+            "title": "Kyle Kingsbury · Distributed systems",
+            "url": "https://github.com/aphyr/distsys-class#when-networks-go-wrong",
+            "description": "Start with message failures. Draw the messages and the acknowledgments."
+          },
+          {
+            "title": "Designing Data-Intensive Applications (DDIA)",
             "url": "https://dataintensive.net/",
             "description": "Replication, partitioning, transactions and distributed failures."
           },
@@ -215,10 +342,46 @@
             "title": "MIT 6.5840",
             "url": "https://pdos.csail.mit.edu/6.824/",
             "description": "Intro, MapReduce, replication and fault tolerance."
+          },
+          {
+            "title": "Maelstrom",
+            "url": "https://github.com/jepsen-io/maelstrom",
+            "description": "Run toy nodes through a simulated network with message loss."
+          },
+          {
+            "title": "Fly.io · Fault-tolerant broadcast",
+            "url": "https://fly.io/dist-sys/3c/",
+            "description": "After echo and broadcast, partition nodes and check convergence after recovery."
+          },
+          {
+            "title": "MIT · Key/value server",
+            "url": "https://pdos.csail.mit.edu/6.824/labs/lab-kvsrv1.html",
+            "description": "Work through a lost reply and the meaning of an uncertain result."
+          },
+          {
+            "title": "S3 conditional writes",
+            "url": "https://docs.aws.amazon.com/AmazonS3/latest/userguide/conditional-writes.html",
+            "description": "Compare create-only writes with updates conditional on an ETag."
           }
         ],
         "experiment": "Use two simulated workers and a durable queue. Add lease expiry, idempotency keys, retry bounds and heartbeat. Kill a worker during a task and inspect recovery.",
-        "mastery": "Explain at-least-once delivery, duplicate effects, consistency, leases, event sourcing and reconciliation."
+        "mastery": "Explain at-least-once delivery, duplicate effects, consistency, leases, event sourcing and reconciliation.",
+        "guide": {
+          "question": "A write timed out. Did it happen?",
+          "reason": "Lose a request before it reaches the worker and no state changes. Lose the reply after the worker commits and the change is already durable. Both histories produce the same silence at the client. A timeout limits waiting. It cannot reveal the outcome.",
+          "example": "A retry can produce a duplicate effect. Store a stable operation ID and its result atomically with the effect, then return that result on repeats. If a worker pauses beyond a lease, the destination can reject old owners using increasing fencing numbers. For S3, use the operation’s actual conditions and verify the intended object or version after ambiguity.",
+          "predict": "Will an in-memory set of completed IDs protect a retry after a restart?",
+          "answer": "The restart can erase the set while the durable effect survives. A correct design must explain where the deduplication record lives and what happens if the worker dies between writes.",
+          "terminal": "Ubuntu",
+          "code": "python3 - <<'PY'\nfor keep_record in (False, True):\n    effects, seen = 0, set()\n    for attempt in range(2):\n        if 'job-7' not in seen:\n            effects += 1\n            seen.add('job-7')\n        if attempt == 0 and not keep_record:\n            seen.clear()\n    print('Record survives:', keep_record, 'effects:', effects)\nPY",
+          "observe": "Draw both attempts. This model loses the first reply and retries the same ID. Extend it with a crash between the effect and recording the ID. Then try a partition in Maelstrom.",
+          "practice": [
+            25,
+            19,
+            27
+          ],
+          "link": ""
+        }
       },
       {
         "id": 6,
@@ -240,10 +403,32 @@
             "title": "GPU scheduling",
             "url": "https://kubernetes.io/docs/tasks/manage-gpus/scheduling-gpus/",
             "description": "Extended resources and device plugins."
+          },
+          {
+            "title": "Kubernetes · Horizontal Pod Autoscaling",
+            "url": "https://kubernetes.io/docs/concepts/workloads/autoscaling/horizontal-pod-autoscale/",
+            "description": "Plan a custom queue metric, limits and stabilization window. Predict what changes when no GPU is available."
           }
         ],
         "experiment": "Use a CPU-only local cluster first. Deploy an API and replicas; inspect events, services and probes. Kill a pod. Write a simple reconciliation loop for a simulated model deployment. Only then try GPU scheduling.",
-        "mastery": "Explain controller idempotency, observed state, pod placement, readiness vs liveness, GPU requests and failure recovery."
+        "mastery": "Explain controller idempotency, observed state, pod placement, readiness vs liveness, GPU requests and failure recovery.",
+        "guide": {
+          "question": "What survives a controller restart?",
+          "reason": "Desired state records the outcome you want. Observed state tells you what currently exists. A controller reads both, makes a small change and checks again. Reconciliation needs to tolerate a crash between the change and the next observation.",
+          "example": "A scheduler places a pod on a node that can supply its requested resources. With a device plugin, that can include a GPU. A running pod may still be warming up. Readiness controls whether it should receive traffic. Liveness can trigger a restart.",
+          "predict": "If two replicas run on one physical machine, how many stay available after that machine fails?",
+          "answer": "Neither replica survives loss of the shared host. Two processes can protect against a process failure without protecting against a machine failure.",
+          "terminal": "Ubuntu",
+          "code": "\"$HOME/.local/bin/kubectl\" --context k3d-study -n study \\\n  get deployment,replicaset,pods,svc,endpointslice\n\"$HOME/.local/bin/kubectl\" --context k3d-study get nodes",
+          "observe": "Compare desired replicas, ready replicas and service endpoints. In this layout the hello application runs in Kubernetes and vLLM runs on the host. Count physical failure domains separately.",
+          "practice": [
+            18,
+            23,
+            10
+          ],
+          "link": "observe",
+          "extra": "An autoscaler can compare observed backlog per ready worker to a target through a custom metrics adapter. If four workers each average 12 queued requests against a target of eight, a simple ratio suggests six replicas. Check startup time, spare devices and a stabilization window before acting."
+        }
       },
       {
         "id": 7,
@@ -265,10 +450,30 @@
             "title": "Helm docs",
             "url": "https://helm.sh/docs/",
             "description": "Charts and values."
+          },
+          {
+            "title": "vLLM weight updates",
+            "url": "https://docs.vllm.ai/en/stable/training/weight_transfer/",
+            "description": "Study where the serving engine coordinates weight updates. Keep changes out of the running lab."
           }
         ],
         "experiment": "Version the lab configuration in Git without secrets. Create a Compose file and then a Helm chart for a CPU mock server. Make a rollback exercise; inspect the diff before applying.",
-        "mastery": "Explain declarative vs imperative deployment, drift, immutable images, rollout strategies and secret management."
+        "mastery": "Explain declarative vs imperative deployment, drift, immutable images, rollout strategies and secret management.",
+        "guide": {
+          "question": "Which set of weights answered an in-flight request?",
+          "reason": "A release should identify the code, configuration and model version that produced each response. A declarative manifest gives the controller a target. Comparing it with observed state reveals drift. Immutable image identifiers make it possible to reconstruct a rollout.",
+          "example": "For a replica rollout, warm the new version, send it new traffic and drain the old version. An in-process weight change needs its own synchronization boundary. Pin each request to one version or drain it, account for peak memory, and invalidate incompatible cached state. Keep a verified rollback path.",
+          "predict": "Can a new model safely reuse an old prefix cache just because the prompt text matches?",
+          "answer": "The keys and values depend on the weights and tokenization. Reuse requires compatible state. Version the cache namespace or invalidate it when model identity changes.",
+          "terminal": "Ubuntu",
+          "code": "cd \"$HOME/systems-lab\" &&\ngrep -nE 'kind:|replicas:|image:|readinessProbe:|selector:' k8s/hello.yaml\n\"$HOME/.local/bin/kubectl\" --context k3d-study -n study rollout history deployment/hello",
+          "observe": "Identify the current revision and image reference. Sketch a rollback for the deployment and a separate rollback for a partial weight update. These commands only inspect the deployment.",
+          "practice": [
+            20,
+            18
+          ],
+          "link": ""
+        }
       },
       {
         "id": 8,
@@ -295,10 +500,35 @@
             "title": "Brendan Gregg",
             "url": "https://www.brendangregg.com/usemethod.html",
             "description": "Utilization, saturation, errors."
+          },
+          {
+            "title": "vLLM metrics",
+            "url": "https://docs.vllm.ai/en/latest/design/metrics/",
+            "description": "Compare queue time, TTFT, inter-token latency and end-to-end duration."
+          },
+          {
+            "title": "Stas Bekman · Machine Learning Engineering Open Book",
+            "url": "https://github.com/stas00/ml-engineering",
+            "description": "Pick one debugging example. State a falsifiable hypothesis before following the diagnosis."
           }
         ],
         "experiment": "Monitor your API with request counts, latency histograms and error counts. Run Prometheus and Grafana privately. Use vmstat, iostat, top and nvidia-smi to correlate saturation with latency.",
-        "mastery": "Explain counters vs gauges vs histograms, p95 vs mean, cardinality and the USE/RED methods."
+        "mastery": "Explain counters vs gauges vs histograms, p95 vs mean, cardinality and the USE/RED methods.",
+        "guide": {
+          "question": "Why can a request be slow while the GPU looks idle?",
+          "reason": "A request can wait for a slot, move over the network, spend time in prompt processing and then stream a response. An average utilization sample can hide a short burst. A missing sample can look like idleness if the dashboard fills gaps with zero.",
+          "example": "Count arrivals and errors with counters. Use a gauge for the current queue. A histogram groups observations by upper bound and lets you estimate a percentile. The 95th percentile describes the slow end of a distribution. Monitor rate, errors and duration (RED) alongside utilization, saturation and errors (USE).",
+          "predict": "If every scrape succeeds, do you know that users are receiving text?",
+          "answer": "A scrape proves the metrics endpoint responded. A separate request must test the path to a usable answer. Compare the client clock with the server histogram before assigning blame.",
+          "terminal": "Ubuntu",
+          "code": "curl -qfsS --noproxy '*' -G http://127.0.0.1:9090/api/v1/query \\\n  --data-urlencode 'query=up' | jq -r '.data.result[] | [.metric.job,.value[1]] | @tsv'\ncurl -qfsS --noproxy '*' http://127.0.0.1:8000/metrics |\n  grep -E '^vllm:(num_requests_running|time_to_first_token_seconds_count|e2e_request_latency_seconds_count)'",
+          "observe": "Follow one counter from the model server into Prometheus. Compare counts before and after one stream. A count tells you how many observations arrived. To estimate latency you also need the values or buckets.",
+          "practice": [
+            16,
+            26
+          ],
+          "link": "observe"
+        }
       },
       {
         "id": 9,
@@ -315,10 +545,35 @@
             "title": "SRE Workbook alerting",
             "url": "https://sre.google/workbook/alerting-on-slos/",
             "description": "Burn rates and alert design."
+          },
+          {
+            "title": "Prometheus rule testing",
+            "url": "https://prometheus.io/docs/prometheus/latest/configuration/unit_testing_rules/",
+            "description": "Exercise pending, firing and recovery states with synthetic input."
+          },
+          {
+            "title": "Modular · Inference metrics",
+            "url": "https://handbook.modular.com/llm-inference-basics/llm-inference-metrics/",
+            "description": "Move the latency boundary and distinguish throughput from goodput."
           }
         ],
         "experiment": "Choose a lab target such as 99% successful requests and 95% TTFT under a measured threshold for a fixed workload. Calculate the error budget. Create an alert for sustained violations; test with controlled failures.",
-        "mastery": "Explain SLI vs SLO vs SLA, burn rate, why utilization alone isn't an outage, and what merits paging."
+        "mastery": "Explain SLI vs SLO vs SLA, burn rate, why utilization alone isn't an outage, and what merits paging.",
+        "guide": {
+          "question": "How many slow or failed requests can the service afford?",
+          "reason": "A service level indicator (SLI) is a measurement. Define a good event as an eligible request receiving usable text within a deadline. Time to first token (TTFT) starts at request send and ends at first output. Specify the workload and clock before counting.",
+          "example": "A service level objective (SLO) sets the desired fraction over a window. The rest is the error budget. Burn rate divides observed bad fraction by the allowed bad fraction. A service level agreement (SLA) can add contractual consequences. Page when a sustained burn calls for action.",
+          "predict": "Of 1,000 eligible requests, 940 were fast, 40 were slow and 20 failed. Did 95% receive text on time?",
+          "answer": "Only 94% qualified. The budget allowed 50 bad events and 60 occurred, for a burn rate of 1.2. Dropping the failures from the denominator would produce a misleading pass.",
+          "terminal": "Ubuntu",
+          "code": "python3 - <<'PY'\nfast, slow, failed = 940, 40, 20\ntotal = fast + slow + failed\nallowed = total * 0.05\nprint('On time', fast / total, 'budget', allowed, 'burn', (slow + failed) / allowed)\nPY\ncd \"$HOME/systems-lab\" && ./bin/promtool test rules metrics/host-alerts.test.yml",
+          "observe": "Change the event counts and predict the burn. The second command tests local monitoring rules with synthetic samples. Check what each rule actually observes before claiming it tracks the request SLO.",
+          "practice": [
+            17,
+            19
+          ],
+          "link": "observe"
+        }
       },
       {
         "id": 10,
@@ -343,7 +598,25 @@
           }
         ],
         "experiment": "On isolated lab only: ramp concurrent requests, observe queues and latency, cap admission, kill a worker, restore service, write a timeline and postmortem. Never run load tests against public services without permission.",
-        "mastery": "Explain retry storms, queue saturation, load shedding, timeout budgets, rollback and recovery verification."
+        "mastery": "Explain retry storms, queue saturation, load shedding, timeout budgets, rollback and recovery verification.",
+        "guide": {
+          "question": "Can one retry slow down every later request?",
+          "reason": "If requests arrive faster than workers can finish them, the backlog grows. A caller can time out while the original job still runs. Each retry then adds more demand to the same bottleneck. A queue buys time during a brief burst but cannot create capacity.",
+          "example": "Cap the queue and reject excess work early. Give retries a shared deadline, a limit and randomized delays. Propagate cancellation so a departed client can release capacity. During recovery, look for the queue to drain and successful output to return.",
+          "predict": "One worker takes 120 ms per job. With arrivals 60 ms apart, how much does the fifth request wait?",
+          "answer": "With one worker, no batching and an empty start, each new job waits an additional 60 ms. The fifth waits 240 ms before its own work begins. Try the same arrivals with two workers.",
+          "terminal": "Mac · after downloading the simulator",
+          "code": "cd \"$HOME/Downloads\" &&\npython3 routing_lab.py --replay --gap 60 &&\npython3 routing_lab.py --replay --gap 45 --evicted",
+          "observe": "Get routing_lab.py from the replay lab. Compare p95 and deadline success. Repeat at 60 ms with eviction so you can isolate the effect of changing only the arrival gap. This is a local simulation.",
+          "practice": [
+            19,
+            6,
+            32,
+            12,
+            36
+          ],
+          "link": "replay"
+        }
       },
       {
         "id": 11,
@@ -359,16 +632,54 @@
           {
             "title": "Karpathy Zero to Hero",
             "url": "https://karpathy.ai/zero-to-hero.html",
-            "description": "Build GPT, trace forward pass."
+            "description": "Start with micrograd for loss and gradients. Move to the MLP and GPT walkthroughs when you can explain the forward pass."
           },
           {
             "title": "PyTorch tutorials",
             "url": "https://pytorch.org/tutorials/",
             "description": "Tensor basics and inference."
+          },
+          {
+            "title": "Attention, step by step",
+            "url": "https://www.3blue1brown.com/lessons/attention/",
+            "description": "Trace one query, the matching keys and the weighted values."
+          },
+          {
+            "title": "PyTorch · Learn the basics",
+            "url": "https://docs.pytorch.org/tutorials/beginner/basics/intro.html",
+            "description": "Try tensors, the model and automatic differentiation. Full training can wait."
+          },
+          {
+            "title": "Inference Infrastructure from Zero · Day 1",
+            "url": "https://saylee21.github.io/inference-infra-from-zero/day-01-textbook.html",
+            "description": "Optional prompt-to-answer walkthrough. Use the scripts in this lab for runnable examples."
+          },
+          {
+            "title": "Modular · Decode loop",
+            "url": "https://handbook.modular.com/llm-inference-basics/how-does-llm-inference-work/",
+            "description": "Trace the next token and the state that survives each step."
           }
         ],
         "experiment": "Load a small causal model, tokenize a prompt, inspect tensor shapes, logits and sample a token. Draw Q/K/V and causal attention.",
-        "mastery": "Explain weights, embeddings, attention, logits, softmax and autoregressive generation."
+        "mastery": "Explain weights, embeddings, attention, logits, softmax and autoregressive generation.",
+        "guide": {
+          "question": "How does a string become a prediction?",
+          "reason": "A tokenizer turns text into IDs. Each ID selects a vector called an embedding. In a transformer block, attention mixes information across allowed positions. Each head forms a query, compares it with keys and weights the corresponding values. A causal mask hides future positions. A small neural network, the multilayer perceptron (MLP), transforms each position. Residual connections add updates back to the running representation.",
+          "example": "After many blocks a projection produces one score, or logit, per possible next token. Softmax converts logits to probabilities. Greedy decoding picks the largest score. Sampling draws from a distribution. Append the token and repeat. During pretraining, a loss measures surprise at the actual next token. Backpropagation computes gradients and the optimizer adjusts weights. Serving normally keeps weights fixed.",
+          "predict": "If every logit increases by the same amount, will softmax favor a different token?",
+          "answer": "No. Each exponential gains the same factor and it cancels in the normalization. Subtracting the maximum helps avoid numerical overflow. Doubling the logits is a different experiment.",
+          "terminal": "Mac or Ubuntu",
+          "code": "python3 - <<'PY'\nfrom math import exp\nfor scores in ([1, 2, 3], [101, 102, 103], [2, 4, 6]):\n    weights = [exp(s - max(scores)) for s in scores]\n    print([round(w / sum(weights), 3) for w in weights])\nPY",
+          "observe": "Identify which list changes the probabilities and which token greedy decoding chooses. Next, draw one causal attention row. Show which earlier vectors could be kept when another token arrives.",
+          "practice": [
+            15,
+            1,
+            28,
+            11
+          ],
+          "link": "",
+          "extra": "For a tiny network, take a weighted sum, add a bias and apply a nonlinear function. Stack these layers to form an MLP. Without the nonlinearities, consecutive affine layers could collapse into one. During training a gradient tells you how a small change to each weight affects the loss. A small step in the opposite direction can reduce it."
+        }
       },
       {
         "id": 12,
@@ -377,18 +688,49 @@
         "summary": "Connect compute to hardware bottlenecks.",
         "resources": [
           {
+            "title": "Before GPU Engineering",
+            "url": "https://before-gpu-engineering.github.io/BEFORE-GPU-ENGINEERING/toc.html",
+            "description": "Read chapters 4–6 on memory bandwidth, bottlenecks and memory hierarchy."
+          },
+          {
+            "title": "All About Rooflines",
+            "url": "https://jax-ml.github.io/scaling-book/roofline/",
+            "description": "Derive the crossover in operations per byte before looking at any device charts."
+          },
+          {
             "title": "GPU MODE",
             "url": "https://github.com/gpu-mode/lectures",
             "description": "Compute and memory architecture lecture."
           },
           {
             "title": "CUDA programming guide",
-            "url": "https://docs.nvidia.com/cuda/cuda-c-programming-guide/",
+            "url": "https://docs.nvidia.com/cuda/cuda-programming-guide/",
             "description": "Programming model, memory hierarchy."
+          },
+          {
+            "title": "Programming Massively Parallel Processors · 4th ed.",
+            "url": "https://www.sciencedirect.com/book/9780323912310/programming-massively-parallel-processors",
+            "description": "Optional book. Use chapters 4–6 for warp scheduling, data locality and performance. Draw the memory traffic before studying a kernel."
           }
         ],
         "experiment": "Compare CPU/GPU matrix multiplies with warmup and synchronization. Inspect GPU memory and utilization. Calculate 7B BF16 weights = 14 GB decimal before overhead.",
-        "mastery": "Explain bandwidth vs FLOPs, arithmetic intensity, BF16 vs FP16, memory hierarchy and why small-batch decode is often bandwidth-bound."
+        "mastery": "Explain bandwidth vs FLOPs, arithmetic intensity, BF16 vs FP16, memory hierarchy and why small-batch decode is often bandwidth-bound.",
+        "guide": {
+          "question": "Is the GPU waiting for bytes or doing arithmetic?",
+          "reason": "Parallel lanes can perform many operations together when work is independent. Threads execute in groups called warps. Registers and shared memory are close to the compute units. Global device memory holds much more data, but moving it costs time.",
+          "example": "Estimate two ideal times. Divide operation count by peak operations per second. Divide bytes moved across the limiting link by bandwidth. Even with perfect overlap the slower time is a lower bound. The roofline model compares operations per byte with the hardware’s peak operations per second divided by bytes per second.",
+          "predict": "A step needs 20 billion operations and moves 2 GB. Assume 100 trillion operations/s and 500 GB/s. Which limit matters first?",
+          "answer": "Compute takes at least 0.2 ms and movement at least 4 ms. The step has 10 operations per byte against a crossover of 200. Reusing weights across a batch can raise this intensity. The rates are illustrative. Measure the real workload.",
+          "terminal": "Ubuntu",
+          "code": "cd \"$HOME/systems-lab\" && .venv/bin/python -I -B - <<'PY'\nimport torch\nprint('CUDA available', torch.cuda.is_available())\nif torch.cuda.is_available():\n    print(torch.cuda.get_device_name(0))\n    print('Capability', torch.cuda.get_device_capability(0))\nprint('7B parameters at two bytes', 7_000_000_000 * 2 / 10**9, 'GB')\nPY",
+          "observe": "Separate theoretical capacity from effective bandwidth. Predict what changes when eight requests reuse a weight read. For timings, warm up and synchronize before both timestamps. Leave kernel optimization until you can identify a bottleneck.",
+          "practice": [
+            2,
+            4,
+            29
+          ],
+          "link": ""
+        }
       },
       {
         "id": 13,
@@ -397,18 +739,59 @@
         "summary": "Trace one request through a model.",
         "resources": [
           {
+            "title": "All About Transformer Inference",
+            "url": "https://jax-ml.github.io/scaling-book/inference/",
+            "description": "Start with the diagram of sampling and cached generation."
+          },
+          {
             "title": "Baseten Inference Engineering",
             "url": "https://www.baseten.co/inference-engineering/book/",
             "description": "Inference and optimization chapters."
           },
           {
-            "title": "Modular handbook",
+            "title": "Modular · LLM Inference Handbook",
             "url": "https://handbook.modular.com/",
             "description": "Interactive KV cache, batching and performance."
+          },
+          {
+            "title": "Build a streaming server on a Mac",
+            "url": "https://adityabharadwaj198.github.io/blog/2026/10/04/building-an-inference-server-from-scratch.html",
+            "description": "Compare cached and uncached generation with fixed lengths. Recheck speedups on your hardware."
+          },
+          {
+            "title": "Grouped-query attention",
+            "url": "https://arxiv.org/abs/2305.13245",
+            "description": "Compare the number of KV heads across MHA, GQA and MQA."
+          },
+          {
+            "title": "Cache strategies",
+            "url": "https://huggingface.co/docs/transformers/kv_cache",
+            "description": "Compare sliding windows, quantization, and offloading."
+          },
+          {
+            "title": "DeepSeek-V2",
+            "url": "https://arxiv.org/abs/2405.04434",
+            "description": "Optional reading on how multi-head latent attention changes stored state."
           }
         ],
         "experiment": "Compare cached vs uncached generation on a small model. Vary context length. Calculate KV bytes = 2 × layers × KV heads × head dimension × tokens × bytes per element per sequence.",
-        "mastery": "Explain TTFT, inter-token latency, throughput, prefill vs decode and what the cache does not eliminate."
+        "mastery": "Explain TTFT, inter-token latency, throughput, prefill vs decode and what the cache does not eliminate.",
+        "guide": {
+          "question": "What can we keep when we append a token?",
+          "reason": "A causal transformer cannot see future positions. Earlier keys and values stay valid when you append a token with the same model and context. Prefill processes the prompt, builds this key/value (KV) cache and supplies logits for the first prediction. Decode processes new tokens against the stored history. Reading that history still takes work.",
+          "example": "With multi-head attention (MHA), each query head has its own K and V. Grouped-query attention (GQA) shares them within groups. Multi-query attention (MQA) shares one pair across all heads. Count the KV heads, then multiply by two tensors, layers, head width, bytes per value and stored tokens. Multi-head latent attention (MLA) compresses state and needs a different calculation.",
+          "predict": "With 32 layers, eight KV heads, width 128 and two bytes per value, what does a 4,096-token sequence require?",
+          "answer": "Each token uses 2 × 32 × 8 × 128 × 2 = 131,072 bytes. At 4,096 tokens that is 512 MiB. This assumes dense, full attention with no sharing. Sliding windows limit retained positions in relevant layers. KV quantization reduces bytes per value with precision and conversion costs.",
+          "terminal": "Ubuntu",
+          "code": "cd \"$HOME/systems-lab\" && jq '{num_hidden_layers,hidden_size,num_attention_heads,num_key_value_heads}' models/qwen/config.json\ncurl -qfsS --noproxy '*' http://127.0.0.1:8000/v1/models | jq '.data[] | {id,max_model_len}'",
+          "observe": "Compute the head width and predict per-token memory. Compare with the calculator. Explain why reserved memory, cache blocks, weights and reusable prefixes complicate a comparison with total GPU memory.",
+          "practice": [
+            3,
+            28,
+            30
+          ],
+          "link": "memory"
+        }
       },
       {
         "id": 14,
@@ -430,10 +813,61 @@
             "title": "PagedAttention",
             "url": "https://arxiv.org/abs/2309.06180",
             "description": "Motivation and allocation figures."
+          },
+          {
+            "title": "Orca",
+            "url": "https://www.usenix.org/conference/osdi22/presentation/yu",
+            "description": "Why revisit scheduling at every generation step?"
+          },
+          {
+            "title": "Sarathi-Serve",
+            "url": "https://www.usenix.org/conference/osdi24/presentation/agrawal",
+            "description": "Study how chunked prefills interact with ongoing decodes."
+          },
+          {
+            "title": "FlashAttention",
+            "url": "https://arxiv.org/abs/2205.14135",
+            "description": "Follow which reads and writes tiling removes."
+          },
+          {
+            "title": "Build an engine · Eason Huang",
+            "url": "https://easonhuang.dev/blog/llm_inference_engine",
+            "description": "Change one optimization at a time and compare adjacent stages."
+          },
+          {
+            "title": "Engine implementation stages",
+            "url": "https://github.com/GuyOnWifi/vllm-ladder",
+            "description": "Follow the same model from static batching to overlapped scheduling."
+          },
+          {
+            "title": "Mini-SGLang",
+            "url": "https://github.com/sgl-project/mini-sglang",
+            "description": "Optional second codebase. Trace overlap scheduling. Running the CUDA kernels needs compatible tooling."
+          },
+          {
+            "title": "Zero to SGLang",
+            "url": "https://github.com/datawhalechina/zero-to-sglang",
+            "description": "Alternative build path. Part II, chapters 5–8 cover streaming, cancellation, scheduling, paging and prefix caching."
           }
         ],
         "experiment": "Simulate fixed vs continuous batches. Write a token-budget scheduler and test mixed prompt lengths, cancellation and memory exhaustion.",
-        "mastery": "Explain PagedAttention, prefix caching, chunked prefill, fairness and scheduling invariants."
+        "mastery": "Explain PagedAttention, prefix caching, chunked prefill, fairness and scheduling invariants.",
+        "guide": {
+          "question": "Why can a long prompt make an active stream stutter?",
+          "reason": "A fixed batch can keep a slot occupied until the longest request finishes. Continuous batching reconsiders the group at iteration boundaries. Decode streams need regular turns. A large prefill in one turn can delay them. Chunking divides the prompt so some work can share a step with decodes.",
+          "example": "Keep three costs separate. PagedAttention maps logical KV blocks to physical blocks, reducing allocation waste and enabling sharing. FlashAttention tiles the attention calculation and updates softmax statistics online to reduce memory traffic. Prefix caching reuses matching prompt work. These mechanisms can coexist.",
+          "predict": "There is a budget of 12 tokens and four active streams need one token each. How much of a 20-token prompt fits?",
+          "answer": "With decode priority and no other limits, eight prompt tokens fit. Twelve remain. A larger budget can reduce time to the first token for new work while making existing streams wait longer between outputs.",
+          "terminal": "Ubuntu",
+          "code": "cd \"$HOME/systems-lab\" && .venv/bin/python -I -B - <<'PY'\nfrom importlib.util import find_spec\nfrom pathlib import Path\np = Path(find_spec(\"vllm\").origin).parent / \"v1/core/sched/scheduler.py\"\nfor number, line in enumerate(p.read_text().splitlines(), 1):\n    if 'def schedule(' in line or 'token_budget = self.' in line:\n        print(number, line.strip())\nPY",
+          "observe": "Locate the budget in the installed engine. Follow a short stream and a long prompt through two iterations. Draw where preemption, cancellation and speculative verification could change the accounting.",
+          "practice": [
+            5,
+            31,
+            33
+          ],
+          "link": ""
+        }
       },
       {
         "id": 15,
@@ -442,18 +876,56 @@
         "summary": "Measure real serving, not just model demos.",
         "resources": [
           {
-            "title": "vLLM docs",
-            "url": "https://docs.vllm.ai/",
-            "description": "Installation, OpenAI-compatible server, metrics and benchmarking; follow your installed version."
+            "title": "vLLM · Benchmarking",
+            "url": "https://docs.vllm.ai/en/stable/benchmarking/cli/",
+            "description": "Define client-side time to first token and read the benchmark output. Match your installed version."
           },
           {
             "title": "DCGM exporter",
             "url": "https://github.com/NVIDIA/dcgm-exporter",
             "description": "Check hardware and metric compatibility; use nvidia-smi if unavailable."
+          },
+          {
+            "title": "vLLM metrics",
+            "url": "https://docs.vllm.ai/en/latest/design/metrics/",
+            "description": "Check client timing against server histograms."
+          },
+          {
+            "title": "Serving CLI",
+            "url": "https://docs.vllm.ai/en/stable/cli/bench/serve/",
+            "description": "Match arguments to the installed version and keep the endpoint on loopback."
+          },
+          {
+            "title": "M1 inference lab",
+            "url": "https://github.com/saylee21/m1-inference-lab",
+            "description": "Optional Apple Silicon comparison. Inspect the raw data and limitations before generalizing."
+          },
+          {
+            "title": "Chip Huyen · AI Engineering",
+            "url": "https://github.com/chiphuyen/aie-book",
+            "description": "Use chapters 3–4 to define a quality check, then chapter 9 to decide if the speedup is worth it."
           }
         ],
         "experiment": "Choose a small compatible model that fits 24 GB VRAM, start vLLM bound to localhost, use SSH forwarding for access, benchmark varied concurrency and prompt lengths. Scrape /metrics where supported. Record version, precision, model and workload.",
-        "mastery": "Explain how to measure TTFT, output tokens/sec, p95, memory, throughput, error rates and why benchmarking requires controlled variables."
+        "mastery": "Explain how to measure TTFT, output tokens/sec, p95, memory, throughput, error rates and why benchmarking requires controlled variables.",
+        "guide": {
+          "question": "Did the change make the same work faster?",
+          "reason": "Choose a clock and a unit of work. Time to first token covers the initial wait. Inter-token latency measures gaps between successive outputs. End-to-end latency includes the full response. Aggregate throughput counts all output tokens over elapsed wall time. More simultaneous requests can improve throughput while individual requests wait longer.",
+          "example": "Hold the model, precision, prompt lengths, output lengths, arrival pattern and warmup fixed. Alternate trial order to reveal cache effects. Measure repeated trials and record failures. Separate goodput, the rate of responses meeting a defined target, from raw throughput.",
+          "predict": "Can a non-streaming request tell you when the server generated the first token?",
+          "answer": "It exposes the completed response. Use a streaming client to time first content and inspect server metrics to separate queueing from generation. Headers, empty events and chunks containing several tokens complicate interpretation.",
+          "terminal": "Ubuntu",
+          "code": "cd \"$HOME/systems-lab\" &&\n./bin/lab status &&\ngrep -nE 'concurrency|perf_counter|elapsed|output_tokens' benchmark.py",
+          "observe": "Inspect the workload before running it. The optional ./bin/lab bench command sends a warmup and two groups of 20 requests through the gateway and writes a report. Use the first-token probe for a single direct stream.",
+          "practice": [
+            13,
+            17,
+            26,
+            34
+          ],
+          "link": "stream",
+          "extra": "Before optimizing, define a small quality test with expected answers and a scoring rule. A service can appear faster by truncating answers or failing difficult prompts. Report quality alongside p50, p95 and p99, the sample size and the fraction that met the deadline. Very small samples give unstable tail estimates."
+        }
       },
       {
         "id": 16,
@@ -462,9 +934,14 @@
         "summary": "Tie all three tracks together.",
         "resources": [
           {
-            "title": "vLLM docs",
-            "url": "https://docs.vllm.ai/",
-            "description": "Serving, distributed serving and parallelism."
+            "title": "AIBrix architecture",
+            "url": "https://aibrix.readthedocs.io/latest/designs/architecture.html",
+            "description": "Trace an incoming request from Envoy through the routing decision to the model worker."
+          },
+          {
+            "title": "vLLM · Parallelism and scaling",
+            "url": "https://docs.vllm.ai/en/stable/serving/parallelism_scaling/",
+            "description": "Study model placement, parallel execution and the cost of communication."
           },
           {
             "title": "Google SRE book",
@@ -475,20 +952,76 @@
             "title": "NVIDIA NCCL docs",
             "url": "https://docs.nvidia.com/deeplearning/nccl/user-guide/docs/",
             "description": "Collectives and troubleshooting."
+          },
+          {
+            "title": "AIBrix gateway",
+            "url": "https://aibrix.readthedocs.io/latest/designs/aibrix-gateway.html",
+            "description": "Compare load-aware, prefix-aware and session-based routing."
+          },
+          {
+            "title": "KV event synchronization",
+            "url": "https://aibrix.readthedocs.io/latest/features/scaling-performance/kv-event-sync.html",
+            "description": "Follow block events into the gateway index. Test stale decisions."
+          },
+          {
+            "title": "llm-d inference simulator",
+            "url": "https://github.com/llm-d/llm-d-inference-sim",
+            "description": "Optional multi-worker lab with per-token latency and prefix reuse on CPU."
+          },
+          {
+            "title": "Inference Infrastructure from Zero · Day 2",
+            "url": "https://saylee21.github.io/inference-infra-from-zero/day-02-textbook.html",
+            "description": "Read the response-contract examples. Build a local test for a valid status with incorrect content."
+          },
+          {
+            "title": "Stas Bekman · NCCL debugging",
+            "url": "https://github.com/stas00/ml-engineering/blob/master/debug/nccl-performance-debug.md",
+            "description": "Separate a stalled collective from slow communication. Use a trace or a multi-device lab."
+          },
+          {
+            "title": "Sampriti Mitra · System Design for the LLM Era",
+            "url": "https://subscription.packtpub.com/book/programming/9781807789930/pref/preflvl1sec01/preface",
+            "description": "Optional case study. Sketch the learning platform in chapter 4 and separate offline processing from online serving."
+          },
+          {
+            "title": "Chip Huyen · Architecture and user feedback",
+            "url": "https://github.com/chiphuyen/aie-book/blob/main/chapter-summaries.md",
+            "description": "Use chapter 10 to decide which outcomes a latency dashboard misses."
           }
         ],
         "experiment": "Create a gateway and one real worker plus simulated replicas. Add bounded queues, routing, cancellation, health, metrics and fault recovery. Model autoscaling rather than claiming multiple GPUs. Compare costs and latency.",
-        "mastery": "Design multi-tenant model serving, discuss admission, scale-to-zero, cold starts, tensor parallelism, prefill/decode disaggregation and failure semantics."
+        "mastery": "Design multi-tenant model serving, discuss admission, scale-to-zero, cold starts, tensor parallelism, prefill/decode disaggregation and failure semantics.",
+        "guide": {
+          "question": "Should a busy worker get a request just because it has the prefix?",
+          "reason": "A gateway admits a request and selects an eligible replica. The engine schedules tokens. The GPU executes that work. When a worker has already processed the same prefix it may need less prefill. If its queue is long, an idle worker can still deliver the first output sooner.",
+          "example": "Session affinity favors a previous worker. Consistent hashing limits remapping as workers change. Cache events can tell a gateway where blocks were stored or removed. They carry metadata. Actual KV transfer takes a separate path and costs bandwidth. Treat stale hints as a performance problem and let the worker validate reuse.",
+          "predict": "What if the router missed an eviction, or a peer failed after returning half a stream?",
+          "answer": "Recompute missing state or choose another healthy worker before output starts. After some output is visible, silent retry can duplicate text. Define an explicit recovery contract, release capacity, and compare deadline success and fairness across tenants.",
+          "terminal": "Mac · after downloading the simulator",
+          "code": "cd \"$HOME/Downloads\" &&\npython3 routing_lab.py --wait 40 &&\npython3 routing_lab.py --wait 100 &&\npython3 routing_lab.py --wait 40 --evicted",
+          "observe": "Download the routing simulator from the replay lab. Record one case where routing by cache alone loses. Draw the control plane separately from the path of a request. Model extra replicas as simulations on a single GPU.",
+          "practice": [
+            7,
+            8,
+            14,
+            22,
+            32,
+            6,
+            35
+          ],
+          "link": "route",
+          "extra": "Tensor parallelism splits a layer across devices that exchange intermediate results. A collective can stall when one rank misses the call. Prefill/decode disaggregation instead separates prompt work from generation and must transfer the KV state. Adding cold replicas also takes time to load weights. Plan for queue growth during that delay and set per-tenant admission limits."
+        }
       }
     ]
   },
   "labs": {
     "title": "Experiments",
-    "description": "Record commands, measurements, hypotheses and outcomes. A failed experiment is useful if you can explain it.",
+    "description": "Each experiment starts with a prediction and a command. Record observations here. Keep account names, keys and private addresses out of notes.",
     "notePlaceholder": "Commands, measurements, results, failure case..."
   },
   "interview": {
-    "description": "25 practice prompts, not verified company questions. Speak for three minutes; reveal checkpoints afterward.",
+    "description": "Practice one question for three minutes, then reveal checkpoints and revisit the lesson. The bank contains original practice prompts.",
     "durationSeconds": 180,
     "questions": [
       {
@@ -615,6 +1148,61 @@
         "id": 25,
         "question": "Explain S3 write retry ambiguity.",
         "checkpoints": "Lost acknowledgment may hide a committed write; understand operation semantics, idempotency/versioning and verification before retry."
+      },
+      {
+        "id": 26,
+        "question": "Why might response headers arrive long before the first text?",
+        "checkpoints": "Distinguish connection setup, HTTP headers, prompt processing and the first nonempty content delta. Mention buffering, network delay, multiple tokens per chunk and the client versus server clock."
+      },
+      {
+        "id": 27,
+        "question": "A write timed out after a worker restart. How do you retry safely?",
+        "checkpoints": "Draw a lost request and a lost acknowledgment. Use stable operation IDs and persist the result atomically with the effect. Consider a paused former owner and fencing."
+      },
+      {
+        "id": 28,
+        "question": "Why can a causal transformer reuse earlier keys and values?",
+        "checkpoints": "An appended token cannot change prior positions with the same causal mask, model and context. Keep per-layer keys and values. Each new query still attends to its allowed history."
+      },
+      {
+        "id": 29,
+        "question": "How would you use the roofline model to predict a bottleneck?",
+        "checkpoints": "Estimate FLOPs and bytes crossing a specific memory boundary. Compare ideal compute and transfer times, take the larger lower bound and test different batch sizes."
+      },
+      {
+        "id": 30,
+        "question": "How do GQA, FlashAttention and PagedAttention affect memory?",
+        "checkpoints": "Grouped-query attention shares KV heads and reduces logical cache bytes. FlashAttention tiles the computation to reduce traffic. PagedAttention changes allocation and sharing. Explain the effect of KV quantization."
+      },
+      {
+        "id": 31,
+        "question": "How would you tune a mixed prefill and decode token budget?",
+        "checkpoints": "Trace the scheduled tokens for existing streams and new prompts. Vary max_num_batched_tokens on a fixed arrival trace. Report TTFT, inter-token latency, throughput and preemptions."
+      },
+      {
+        "id": 32,
+        "question": "A prefix hit made the request slower. What could explain it?",
+        "checkpoints": "Compare wait, saved prefill, transfer cost and cache freshness. Trace KV events and missed evictions. Distinguish consistent hashing, session affinity and load balancing. Check deadline success across tenants."
+      },
+      {
+        "id": 33,
+        "question": "How does speculative decoding handle a rejected token with async scheduling?",
+        "checkpoints": "Separate target verification from placeholder accounting. In a greedy example keep the accepted prefix, emit the target correction and discard the draft suffix. Roll back rejected work and keep in-flight KV private. Measure output speed as well as acceptance."
+      },
+      {
+        "id": 34,
+        "question": "Would you choose INT4 or FP8 for an interactive service?",
+        "checkpoints": "Separate weight and KV precision. Check the hardware and kernels, calibration method, representative quality tests, memory use, TTFT and latency tails. AWQ and GPTQ are quantization methods."
+      },
+      {
+        "id": 35,
+        "question": "How would you enforce a token budget while routing by quality, cost and latency?",
+        "checkpoints": "Count the templated prompt, reserve output capacity atomically, enforce model and tenant limits, and settle actual usage on completion or cancellation. Filter by quality and deadlines before cost. Account for retries and failures."
+      },
+      {
+        "id": 36,
+        "question": "Can a test with 1,000 clients show that 1,000 sequences ran on the GPU?",
+        "checkpoints": "Separate arrivals, queued requests, active engine sequences and completed work. Report the concurrency actually reached, failures, goodput and p50, p95 and p99. Distinguish simulation from hardware."
       }
     ],
     "notePlaceholder": "Optional answer notes",
