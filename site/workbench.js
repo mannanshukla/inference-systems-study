@@ -69,7 +69,11 @@ function unitBlock(b) {
     ${b.links ? `<div class="study-links">${b.links.map(([url,label]) => textLink(url,label)).join('')}</div>` : ''}</section>`;
 }
 
-const pathTotal = key => key === 'plan' ? workbook.units.reduce((n, w) => n + w.sessions.length, 0) : workbook.paths[key].units.length;
+function pathTotal(key) {
+  if (key === 'plan') return workbook.units.reduce((n,w) => n + w.sessions.length, 0);
+  if (key === 'engine') return builds.length;
+  return workbook.paths[key].units.length;
+}
 const pathDone = key => indices('sys-path-' + key, pathTotal(key));
 function pathMeter(key) {
   const total = pathTotal(key), count = pathDone(key).length;
@@ -103,9 +107,11 @@ function markStep(input) {
   announce(`${done.size} of ${pathTotal(key)} complete.`);
 }
 function pathNav(key, items, current) {
-  return `<div class="path-header"><span class="cap-label">${icon(key === 'plan' ? 'layers' : key === 'internals' ? 'inference' : 'terminal')}${esc(sectionLabels[key])}</span><div id="path-total">${pathMeter(key)}</div></div>
-    <nav class="path-nav ${key}" aria-label="${esc(sectionLabels[key])} sections">${items.map(([id,label],i) =>
-      `<a href="#${key}/${id}" data-part="${i}" ${i === current ? 'aria-current="step"' : ''} ${key === 'plan' ? `aria-label="Unit ${id}" title="${esc(workbook.units[i].title)}"` : ''}><span class="path-tick"></span>${esc(label)}</a>`).join('')}</nav>`;
+  const numbered = key === 'engine' || key === 'plan';
+  const symbol = {plan:'layers',engine:'experiment',internals:'inference'}[key] || 'terminal';
+  return `<div class="path-header"><span class="cap-label">${icon(symbol)}${esc(sectionLabels[key])}</span><div id="path-total">${pathMeter(key)}</div></div>
+    <nav class="path-nav ${numbered?'plan':key}" aria-label="${esc(sectionLabels[key])} sections">${items.map(([id,label],i) =>
+      `<a href="#${key}/${id}" data-part="${i}" ${i === current ? 'aria-current="step"' : ''} ${numbered ? `aria-label="${key === 'engine'?'Build':'Unit'} ${id}" title="${esc((key === 'engine'?builds:workbook.units)[i].title)}"` : ''}><span class="path-tick"></span>${esc(label)}</a>`).join('')}</nav>`;
 }
 function pathNeighbors(items, index) {
   return `<nav class="neighbors" aria-label="Continue studying">${[index - 1,index + 1].filter(i => items[i]).map(i =>
@@ -185,19 +191,19 @@ function studyResume() {
 }
 
 function unitList(current = -1) {
-  const done = pathDone('plan');
+  const done = pathDone('plan'), built = pathDone('engine');
   return `<nav class="unit-list list-surface" aria-label="Study plan units">${workbook.units.map((unit,i) =>
     `<a class="unit-row${completedTasks(i,done) === 5 ? ' completed' : ''}" href="#plan/${i+1}" ${i === current ? 'aria-current="step"' : ''}>
-       <span class="unit-number">${pad(i+1)}</span><span class="row-copy"><strong>${esc(unit.title)}</strong><span>${esc(unit.question)}</span></span>
+       <span class="unit-number">${pad(i+1)}</span><span class="row-copy"><strong>${esc(unit.title)}</strong><span>${esc(unit.question)}</span><span class="build-line">${built.includes(i) ? '✓ ' : ''}Build ${pad(i+1)} · ${esc(builds[i].title)}</span></span>
        <span class="task-count">${unitStatus(i,done)}</span>${icon('chevron')}</a>`).join('')}</nav>`;
 }
 function studyIndex() {
   return `<div class="reading">
-    ${pageHead('Study plan','Follow one request from your terminal to the GPU, then turn the evidence into a reproducible benchmark. Work at your own pace. Each unit has five tasks and one result to explain.',`<div class="lesson-meta">${icon('layers')}10 units <i></i> 16 lessons <i></i> 50 tasks</div>`)}
-    ${studyResume()}
+    ${pageHead('Study plan','Trace a request from your terminal to the GPU. After each unit’s five tasks, build the part of the inference engine you just studied. Finish with a benchmark you can defend.',`<div class="lesson-meta">${icon('layers')}10 units <i></i> 16 lessons <i></i> 50 tasks <i></i> 10 engine builds</div>`)}
+    <div class="plan-grid build-grid">${studyResume()}${capstoneCard()}</div>
     <section class="page-section">${sectionHead('All units',textLink('#progress',unitsComplete() + ' of ' + workbook.units.length + ' complete'))}
     ${unitList()}</section>
-    <section class="surface reading-block">${prose('Use the units as your route. The curriculum and notebook are organized by topic for reference. A unit is complete when you check all five tasks. Lesson mastery, lab checks and interview ratings stay independent.')}
+    <section class="surface reading-block">${prose('Use the units as your route. The curriculum and notebook are organized by topic for reference. A unit is complete when you check all five tasks. Engine builds, lesson mastery, lab checks and interview ratings stay independent.')}
     ${fold('Original pacing notes',`<p class="muted">The earlier calendars are retained for reference. Follow the unit order above for the current course.</p><div class="plan-surface"><div class="plan-tabs" role="tablist" aria-label="Study schedule">${course.overview.studyPlan.map((plan, i) => `<button type="button" role="tab" id="plan-tab-${i}" aria-controls="plan-panel-${i}" aria-selected="${i === selectedPlan}" tabindex="${i === selectedPlan ? 0 : -1}" data-plan="${i}">${esc(i === 2 ? 'Daily session' : plan.title)}</button>`).join('')}</div>
         ${course.overview.studyPlan.map((plan, i) => `<div class="plan-panel" id="plan-panel-${i}" role="tabpanel" tabindex="0" aria-labelledby="plan-tab-${i}" ${i === selectedPlan ? '' : 'hidden'}>${i === 2 ? `<h3>${esc(plan.title)}</h3>` : ''}${planContent(plan, i)}</div>`).join('')}</div>`)}</section>
     <p class="plan-credit">Exercises adapted for Systems Lab. The original schedule was inspired by <a class="text-link" target="_blank" rel="noopener noreferrer" href="https://github.com/patchy631/time-to-first-token">Time to First Token ${icon('link')}</a>.</p></div>`;
@@ -218,6 +224,7 @@ function studyUnit(index) {
       ${prose(u.outcome)}
       <div class="unit-sources"><div><h3>Lessons</h3>${reading.join('')}</div>
       <div><h3>Hands-on work</h3>${labs.join('')}</div></div>
+      <div class="unit-build-link">${icon('experiment')}${textLink('#engine/'+number,'Build '+pad(number)+' · '+builds[index].title)}</div>
     </section>
     ${index === 0 ? `<aside class="lab-prompt">${icon('terminal')}<span>Using an existing workstation? ${textLink(through('#first-token/connect'),'Check the services and open the tunnel')} before running Ubuntu commands. Keep the three terminals open.</span></aside>` : ''}
     ${experimentPanel(u.experiment)}
@@ -225,6 +232,7 @@ function studyUnit(index) {
     ${u.sessions.map(([title,body,hash],i) => `<article class="session-row"><span class="row-number">${pad(i+1)}</span>
       <div><h3>${esc(title)}</h3>${prose(body)}${textLink(through(hash),destinationName(hash))}</div>
       ${pathMark('plan',index * 5 + i, 'Complete ' + title)}</article>`).join('')}</section>
+    ${unitBuild(index)}
     ${(u.blocks || []).map(unitBlock).join('')}${sources(u.resources,'Tools and references')}
     <section class="surface reading-block">
       ${noteBox('sys-week-' + index,`Unit ${pad(number)} evidence`,'Write your prediction, one observation and a limitation. Leave out private details.')}

@@ -7,7 +7,7 @@ const keys = { mastery: 'systems-v2-mastered', setup: 'sys-setup', ratings: 'sys
 const memory = new Map();
 const unsaved = new Set();
 const navGroups = [
-  { label: 'Workspace', items: [['overview', 'Overview', 'overview'], ['plan','Study plan','layers'], ['curriculum', 'Curriculum', 'book']] },
+  { label: 'Workspace', items: [['overview', 'Overview', 'overview'], ['plan','Study plan','layers'], ['engine','Engine capstone','experiment'], ['curriculum', 'Curriculum', 'book']] },
   { label: 'Workbench', items: [['first-token', 'First-token lab', 'terminal'], ['internals', 'vLLM internals', 'inference'], ['setup', '4090 setup', 'workstation'], ['labs', 'Lab notebook', 'notebook']] },
   { label: 'Practice', items: [['interview', 'Interview gym', 'interview'], ['stories', 'Project stories', 'stories']] }
 ];
@@ -191,9 +191,6 @@ function overview() {
   const started = pathDone('plan').length;
   const pending = nextStudyIndex();
   const target = pending < 0 ? '#plan' : '#plan/' + (pending + 1);
-  const cap = course.overview.capstone;
-  const splitAt = cap.text.indexOf('. ');
-  const stops = cap.text.slice(0, splitAt).split(' → ');
   return `<section class="hero" aria-labelledby="hero-title">
     <img src="./assets/processor.webp" alt="" class="hero-art" fetchpriority="high">
     <div class="hero-copy"><p class="eyeline"><span class="short-rule"></span>${esc(course.intro.kicker)}</p>
@@ -206,11 +203,7 @@ function overview() {
     <section class="page-section" aria-label="${esc(course.overview.title)}">${sectionHead('Learning tracks', textLink('#curriculum', 'View curriculum'))}
       <div class="track-grid">${tracks.map(trackCard).join('')}</div></section>
     <section class="page-section">${sectionHead('Study plan', textLink('#plan', 'All 10 units'))}
-      <div class="plan-grid">${studyResume()}<article class="surface capstone">
-        <div class="cap-label">${icon('layers')}Capstone</div><h3>A private inference cloud</h3>
-        <ol class="topology" aria-label="Capstone architecture">${stops.map(s => `<li>${esc(s)}</li>`).join('')}</ol>
-        <p>${esc(cap.text.slice(splitAt + 2))}</p>${textLink('#first-token/connect', 'Connect to the workstation')}
-      </article></div></section>`;
+      <div class="plan-grid build-grid">${studyResume()}${capstoneCard()}</div></section>`;
 }
 
 function trackFilters(view, current) {
@@ -358,6 +351,7 @@ function progressPage() {
       }).join('')}</div></section>
     <div class="progress-grid">${[
       ['plan','layers','Study plan',unitsComplete(),workbook.units.length,'units complete'],
+      ['engine','experiment','Engine capstone',pathDone('engine').length,pathTotal('engine'),'builds checked'],
       ...['first-token', 'internals'].map((key,i) => [key,['terminal','inference'][i],sectionLabels[key],pathDone(key).length,pathTotal(key),'steps complete']),
       ['setup','workstation','4090 setup',ready,course.workstation.steps.length,'steps complete'],
       ['interview','interview','Interview gym',solid,questions.length,'rated solid'],
@@ -431,6 +425,13 @@ function renderPage(moveFocus = true) {
     case 'curriculum': html = courseIndex(false); break;
     case 'labs': html = courseIndex(true); break;
     case 'setup': html = setupPage(); break;
+    case 'engine':
+      if (!route.arg) html = engineIndex();
+      else if (builds[id-1]) {
+        label = 'Build ' + pad(id);
+        html = engineUnit(id-1);
+      }
+      break;
     case 'plan':
       if (!route.arg) html = studyIndex();
       else if (workbook.units[id-1]) {
@@ -597,6 +598,7 @@ document.addEventListener('click', event => {
 });
 document.addEventListener('input', event => {
   const input = event.target;
+  if (input.id === 'engine-cap' || input.id === 'engine-step') { updateEngineTrace(input); return; }
   const simulation = input.closest('[data-sim]');
   if (simulation) { updateExperiment(simulation); return; }
   if (input.id === 'question-search') {
@@ -649,7 +651,10 @@ window.addEventListener('storage', event => {
     if (route.view === 'stories') $('#story-count').textContent = `${storyCount()} / ${course.stories.prompts.length} drafted`;
     if (!['progress', 'labs'].includes(route.view)) return;
   }
-  if (['overview','curriculum','progress','labs'].includes(route.view) || (route.view === 'plan' && !route.arg)) { renderPage(false); return; }
+  if (['overview','curriculum','progress','labs'].includes(route.view) || (['plan','engine'].includes(route.view) && !route.arg)) { renderPage(false); return; }
+  if (route.view === 'plan' && route.arg && event.key === 'sys-path-engine' && $('.unit-build')) {
+    $('.unit-build').outerHTML = unitBuild(Number(route.arg)-1);
+  }
   syncPath();
   paintRail();
   document.querySelectorAll('[data-mark]').forEach(input => {

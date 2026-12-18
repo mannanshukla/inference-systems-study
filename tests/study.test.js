@@ -149,3 +149,79 @@ test('cache sizing, scheduled tokens, admission limits and price constraints', (
   assert.equal(models.priceRoute(1024,512,2048,85,300).picked,undefined);
   assert.equal(models.priceRoute(1024,512,1535,80,500).picked,undefined);
 });
+
+test('every unit links to a build with independent, stable progress and evidence', () => {
+  const done = [], original = [0, 8, 49];
+  const engine = vm.runInNewContext(file('engine.js') + '\n' + file('workbench.js') +
+    '\n({builds, pathDone, engineUnit, unitBuild, capstoneCard, engineIndex})', {
+      workbook, course:library, indices: key => key === 'sys-path-plan' ? original : done,
+      icon:()=>'', iconTile:()=>'', esc:String, mono:String, pad:String, sectionLabels:{engine:'Engine'},
+      textLink:(url,label)=>`<a href="${url}">${label}</a>`, pageHead:(t,p,m)=>t+p+m, sectionHead:String,
+      buttonLink:(url,label)=>`<a href="${url}">${label}</a>`, noteBox:String, bar:()=>''
+    });
+  assert.equal(engine.builds.length,workbook.units.length);
+  for (const [i,b] of engine.builds.entries()) {
+    const n = i+1;
+    assert.ok(b.ask && b.bridge && b.hint && b.evidence && b.test && b.steps.length >= 3);
+    assert.ok(engine.unitBuild(i).includes(`href="#engine/${n}"`));
+    assert.ok(engine.capstoneCard().includes(`href="#engine/${n}"`));
+    const html = engine.engineUnit(i);
+    if (n===8 || n===9) assert.ok(html.includes('generate.py'));
+    for (const [,snippet] of html.matchAll(/<pre><code>([\s\S]*?)<\/code><\/pre>/g)) {
+      execFileSync('bash',['-n'],{input:snippet});
+    }
+    assert.ok(html.includes(`href="#plan/${n}"`));
+    assert.ok(html.includes(`sys-unit-engine-${i}`));
+    assert.ok(html.includes(`data-path="engine" data-index="${i}"`));
+    assert.ok(html.includes(`check.py ${n}`));
+    assert.ok(engine.engineIndex().includes(`href="#engine/${n}"`));
+    done.push(i);
+  }
+  assert.ok(engine.capstoneCard().includes('View report guide'));
+  assert.deepEqual(engine.pathDone('plan'),[0,8,49]);
+});
+
+test('engine starter matches its sources and the schedule visual matches the real workload', () => {
+  const root = join(site,'..');
+  execFileSync('python3',['-IB',join(root,'scripts/package_engine.py'),'--check']);
+  const spec = JSON.parse(execFileSync('python3',['-IB',join(root,'capstone/bench.py'),'--dry-run']));
+  assert.deepEqual(spec.requests,[[32,128],[32,128],[32,128],[32,128],[2048,32]]);
+  const engine = vm.runInNewContext(file('engine.js') +
+    '\n({traceState, installEngine, inspectGPU, engineTrials, engineRun})');
+  for (const [cap,n] of Object.entries(spec.mixed_steps)) {
+    for (let tick=1; tick<=n; tick++) {
+      const state = engine.traceState(Number(cap),tick);
+      assert.equal(state.ticks,n);
+      assert.equal(state.released, tick===n);
+      assert.equal(state.consumed + state.remaining,2048);
+      assert.ok(Number(cap)+4 <= spec.budget);
+    }
+  }
+  for (const input of [engine.installEngine, engine.inspectGPU, engine.engineTrials,engine.engineRun('check.py all')]) {
+    execFileSync('bash',['-n'],{input});
+  }
+});
+
+test('benchmark summaries require paired GPU trials and flag changed output', () => {
+  const path = join(site,'..','capstone');
+  execFileSync('python3',['-IB','-c',`
+import contextlib, io, sys
+sys.path.insert(0, sys.argv[1])
+from summarize import CAPS, summarize
+rows = [dict(mode="gpu", trial=i, cap=cap, ttft_target_ms=500, gap_target_ms=50,
+             output_sha256=str(i), worst_ms=i, ttft_ms=2*i, output_tps=100,
+             met=3, elapsed_s=2) for cap in CAPS for i in range(1, 21)]
+out = io.StringIO()
+with contextlib.redirect_stdout(out):
+    summarize(rows)
+text = out.getvalue()
+assert "mismatch" in text and "60/100" in text
+assert text.splitlines()[-1].split()[1:] == ["10.0","19.0","20.0","38.0","100.0","100.0","1.50","60/100"]
+for invalid in [[], rows[:-1], rows + [rows[0]], [dict(rows[0],mode='smoke')] + rows[1:]]:
+    try:
+        summarize(invalid)
+    except ValueError:
+        continue
+    raise AssertionError("invalid experiment included")
+`,path]);
+});

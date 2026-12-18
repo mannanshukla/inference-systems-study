@@ -1,0 +1,8 @@
+__pycache__/
+*.py[cod]
+*.jsonl
+*.log
+.env*
+.venv/
+models/
+*.safetensors
