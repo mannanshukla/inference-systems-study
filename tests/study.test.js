@@ -264,3 +264,43 @@ for invalid in [[], rows[:-1], rows + [rows[0]], [dict(rows[0],mode='smoke')] + 
     raise AssertionError("invalid experiment included")
 `,path]);
 });
+
+test('Raman retains the original 90 sessions and adds ten independent Dynamo labs', () => {
+  const scripts = [...file('index.html').matchAll(/<script defer src="([\w.-]+)\.js\?v=[\w.-]+"/g)]
+    .map(match => file(match[1]+'.js'));
+  const storage = new Map([['byom-v1-1-done','1'],['byom-v1-1-note','old <note>'],
+    ['sys-unit-byom-0','"new <evidence>"'],['sys-path-byom','[0]']]);
+  const elements = {main:{focus(){}}, '#meter':{}, nav:{}, h1:{innerText:'Raman'}};
+  const scope = vm.createContext({
+    document:{querySelector:q=>elements[q], addEventListener(){}},
+    window:{scrollTo(){}},location:{hash:''}, localStorage:{getItem:k=>storage.get(k)},
+  });
+  scripts.forEach(script => vm.runInContext(script,scope));
+  assert.match(elements.nav.innerHTML,/href="#byom"/);
+  assert.match(elements.main.innerHTML,/Day 02 \/ 90/);
+  assert.equal(elements['#meter'].textContent,'1 / 90 complete');
+  const {days, checks, weeks, day, ramanPlan} = vm.runInContext('({days,checks,weeks,day,ramanPlan})',scope);
+  assert.equal(days.length,90);
+  assert.equal(checks.length,90);
+  assert.equal(weeks.length,13);
+  for (let i=1;i<=90;i++) {
+    const html = day(i);
+    assert.ok(html.includes(`data-finish="${i}"`) && !html.includes('undefined'));
+  }
+  assert.ok(day(1).includes('old &lt;note&gt;'));
+  assert.match(ramanPlan.page(),/Continue lab 02/);
+  assert.match(ramanPlan.page('1'),/new &lt;evidence&gt;/);
+  for (let i=1;i<=10;i++) {
+    const html = ramanPlan.page(String(i));
+    assert.ok(html.includes(`data-plan-note="${i-1}"`));
+    assert.ok(!html.includes('undefined') && !html.includes('ModelService'));
+    assert.equal(html.includes('id="plan-estimate"'),i===6);
+    assert.ok(days[Number(html.match(/href="#day\/(\d+)"/)[1])-1]);
+  }
+  assert.equal(elements['#meter'].textContent,'1 / 90 complete');
+});
+
+test('Raman starter matches the published checksum and first exercise outcomes', () => {
+  execFileSync('python3',['-IB',join(__dirname,'../scripts/package_raman.py'),'--check']);
+  execFileSync('python3',['-IB',join(__dirname,'test_raman_starter.py')],{timeout:110000});
+});

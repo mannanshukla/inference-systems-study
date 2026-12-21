@@ -10,7 +10,7 @@ ${snippet('A · one-time setup on Ubuntu',`(
  mkdir "$HOME/byom"
  cd "$HOME/byom"
  curl -fsSL https://inference-systems-study.spwt.app/tools/byom.zip -o starter.zip
- echo '4d68b0b5a129b07c502918f986b8bc0a02eb2bba1126bf177533abf582ab3e57  starter.zip' | sha256sum -c -
+ echo 'cd4cdd35d2db054c598ffa1ded96f8391f3db802cc95bf99ffd30f633687b33a  starter.zip' | sha256sum -c -
  python3 -m zipfile -e starter.zip .
  git init
 )`)}

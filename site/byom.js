@@ -12,19 +12,19 @@ ctx=$(kubectl config current-context)
 kubectl get namespace byom-lab
 printf 'Verify the dedicated sandbox. Type the context name (%s) to continue: ' "$ctx"
 IFS= read -r confirm
-test -n "$ctx" && test "$confirm" = "$ctx" && test "$ctx" != k3d-study || exit 1`;
-const byomDir = 'cd "$HOME/systems-lab/byom" || exit 1';
+test -n "$ctx" && test "$confirm" = "$ctx" && test "$ctx" != k3d-study && test "$ctx" != kind-byom || exit 1`;
+const byomDir = 'cd "$HOME/byom/dynamo" || exit 1';
 const byomProbe = 'python3 -IB byom_probe.py';
 const byomLabs = [
   {
     title: 'Check GPU access on Ubuntu and Kubernetes',
     ask: 'Can Ubuntu, a container and the Kubernetes scheduler all see the same GPU?',
     hours: '1–2 h', mode: 'Ubuntu', link: ['#first-token/connect', 'Connect to Ubuntu'],
-    concept: 'Start in Terminal C on the Ubuntu workstation. A working host model proves CUDA works in that environment. Kubernetes needs its own device integration, and a host process can still occupy VRAM outside the scheduler.',
+    concept: 'Open an SSH shell on Raman. Use the existing host environment for the inventory and your Day 1 checkout for the project. A working host model proves CUDA works in that environment. Kubernetes needs its own device integration, and a host process can still occupy VRAM outside the scheduler.',
     steps: [
       'Run the inventory below. Compare total and free VRAM. Check for active processes, the current lab services, storage for images and weights, and the installed vLLM version. Keep addresses and logs off the site.',
       'Check the existing study context separately. A blank GPU column means the scheduler has no advertised GPU there. An authorization error means capacity is unknown. Neither result calls for resetting the cluster.',
-      'Create a separate byom directory with the second block. Record versions, missing tools and access in an inventory. Keep the existing environment, model directory and CPU exercises intact. If Kubernetes lacks GPU support, you can still do Lab 02 on the host and Labs 05–06 on CPU. Lab 06 needs the pinned config from Lab 02.'
+      'The second block creates a dynamo directory inside ~/byom. Complete the Day 1 setup first if the checkout is missing. Record versions, missing tools and access in an inventory. Keep the existing environment, model directory and CPU exercises intact. If Kubernetes lacks GPU support, you can still do Lab 02 on the host and Labs 05–06 on CPU. Lab 06 needs the pinned config from Lab 02.'
     ],
     blocks: [
       ['Ubuntu · read-only inventory', String.raw`(
@@ -42,9 +42,9 @@ test -r study.kubeconfig && export KUBECONFIG="$PWD/study.kubeconfig"
 )`],
       ['Ubuntu · create the workspace and verify the supplied client', `(
 set -eu
-cd "$HOME/systems-lab"
-mkdir -p byom/results
-cd byom
+cd "$HOME/byom"
+mkdir -p dynamo/results
+cd dynamo
 test ! -e byom_probe.py || { echo "Review existing probe first"; exit 1; }
 scratch=$(mktemp)
 trap 'rm -f "$scratch"' EXIT
@@ -85,7 +85,7 @@ hf download Qwen/Qwen2.5-0.5B-Instruct --revision ${byomRevision} \\
 )`],
       ['Ubuntu · isolated baseline, only with an idle GPU', `(
 ${byomDir}
-../.venv/bin/vllm serve "$PWD/snapshots/qwen-${byomRevision}" \\
+"$HOME/systems-lab/.venv/bin/vllm" serve "$PWD/snapshots/qwen-${byomRevision}" \\
   --host 127.0.0.1 --port 18100 --served-model-name lab \\
   --dtype bfloat16 --max-model-len 4096 --max-num-seqs 4 --gpu-memory-utilization 0.70
 )`],
@@ -203,32 +203,32 @@ ${byomProbe} --port 18101 --model "$model"
     ]
   },
   {
-    title: 'Define the ModelService API',
+    title: 'Define the ModelDeployment API',
     ask: 'What can a user request, and how will they know which model is actually serving?',
     hours: '3–4 h', mode: 'CPU', link: ['#lesson/6', 'Kubernetes and controllers'],
-    concept: 'You own a small namespaced API and a Go controller. NVIDIA owns the DGD API and the controllers below it. Start with one ModelService named primary in byom-lab. A training run, a custom container image or an arbitrary download URL is outside this API.',
+    concept: 'You own a small namespaced API and a Go controller. NVIDIA owns the DGD API and the controllers below it. Start with one ModelDeployment named demo in byom-lab. A training run, a custom container image or an arbitrary download URL is outside this API.',
     steps: [
-      'Install Go and Kubebuilder using compatible versions. Scaffold once in a new operator directory. Keep the local label serving.byom.test until you choose a real API domain. Read the generated types, RBAC markers and reconcile loop before adding code.',
-      'Add required model, revision, maxModelLen and maxSequences fields. Use CRD validation for a 40-character lowercase hex commit and positive bounded integers. Keep an operator-owned catalog mapping approved model and commit pairs to a verified snapshot, dtype, config, memory budget and worker image.',
+      'Reuse the operator from Day 43. If you have not scaffolded it, install compatible Go and Kubebuilder versions and run the first block once. Read the generated types, RBAC markers and reconcile loop before adding code.',
+      'Extend modelID and revision with maxModelLen and maxSequences. In GPU mode, require a 40-character lowercase hex commit and positive bounded limits. Keep the mock v1, v2 and broken revisions confined to the separate kind lab. Keep an operator-owned catalog mapping approved model and commit pairs to a verified snapshot, dtype, config, memory budget and worker image.',
       'Reject other resource names or namespaces and unapproved pairs with a clear reason before touching a running graph. Never forward untrusted flags, image names, mount paths or remote code settings. Test a branch name, an unlisted commit and a second resource.',
-      'Enable the status subresource. Track observedGeneration, conditions with reasons, active profile, target digest, last healthy profile and failed digest. Show the requested and active revisions independently. Run make generate, make manifests and make test after editing.'
+      'Keep the status fields from Day 44. Add the active profile, target digest, last healthy profile and failed digest. Use the status subresource. Show the requested and active revisions independently. Run make generate, make manifests and make test after editing.'
     ],
     blocks: [
       ['Ubuntu · scaffold once with Go and Kubebuilder', `(
 set -eu
-${byomDir}
+cd "$HOME/byom"
 mkdir operator
 cd operator
-kubebuilder init --domain byom.test --repo example.com/byom/operator
-kubebuilder create api --group serving --version v1alpha1 --kind ModelService --resource --controller
+kubebuilder init --domain lab.local --repo lab.local/operator
+kubebuilder create api --group serving --version v1alpha1 --kind ModelDeployment --resource --controller
 )`],
-      ['Example · config/samples/primary.yaml in your operator', `apiVersion: serving.byom.test/v1alpha1
-kind: ModelService
+      ['Example · config/samples/demo.yaml in your operator', `apiVersion: serving.lab.local/v1alpha1
+kind: ModelDeployment
 metadata:
-  name: primary
+  name: demo
   namespace: byom-lab
 spec:
-  model: Qwen/Qwen2.5-0.5B-Instruct
+  modelID: Qwen/Qwen2.5-0.5B-Instruct
   revision: "${byomRevision}"
   maxModelLen: 4096
   maxSequences: 4`, 'yaml']
@@ -265,8 +265,7 @@ print(per_token * 4096 / 2**20, "MiB for 4096 tokens")
 PY
 )`],
       ['After implementing internal/admission · run table tests', `(
-${byomDir}
-cd operator || exit 1
+cd "$HOME/byom/operator" || exit 1
 go test ./internal/admission -v -count=1
 )`]
     ],
@@ -281,37 +280,35 @@ go test ./internal/admission -v -count=1
     title: 'Reconcile one Dynamo graph',
     ask: 'If the controller exits just after creating a graph, will the next pass create a second one?',
     hours: '4–6 h', mode: 'Go + GPU', link: ['#lesson/5', 'Distributed systems'],
-    concept: 'Write a level-triggered controller. Reconstruct the next safe action from the current ModelService, its durable status and its owned DGD. Kubernetes may deliver repeated events, delayed status or a conflict on any write.',
+    concept: 'Write a level-triggered controller. Reconstruct the next safe action from the current ModelDeployment, its durable status and its owned DGD. Kubernetes may deliver repeated events, delayed status or a conflict on any write.',
     steps: [
       'Turn Lab 04’s graph into a deterministic renderer. Resolve the profile and hash the normalized spec, snapshot, image and runtime configuration. Set a controller owner reference and label the child with its parent UID and target digest. Use a stable child name for the single slot.',
-      'Watch ModelService and owned DGDs. Use the installed DGD version with typed bindings or an unstructured client. Restrict the controller to the sandbox namespace. Grant writes to the child and parent status, plus only the reads and coordination permissions it needs. Let Dynamo manage its own pods and Services.',
-      'Run admission first. If the child is missing, create it once. On AlreadyExists, refetch and verify ownership. If the digest matches, observe it without rewriting it. Refuse a foreign owner. Requeue while pending and re-read on conflicts. Defer changes to a live profile until Lab 09.',
+      'Watch ModelDeployment and owned DGDs. Use the installed DGD version with typed bindings or an unstructured client. Restrict the controller to the sandbox namespace. Grant writes to the child and parent status, plus only the reads and coordination permissions it needs. Let Dynamo manage its own pods and Services.',
+      'Run admission first. In GPU mode render a DGD instead of the mock Pod. If the child is missing, create it once. On AlreadyExists, refetch and verify ownership. If the digest matches, observe it without rewriting it. Refuse a foreign owner. Requeue while pending and re-read on conflicts. Defer changes to a live profile until Lab 09.',
       'Check the current child UID and digest, generation and readiness. Probe discovery and a short completion against the intended frontend. Before committing status, re-read the parent and discard stale observations. Compare status before patching to avoid a watch loop.',
       'Test duplicate reconcile calls, a stale Ready event and a restart after create. Install the CRD in the sandbox. For a local make run session, use a development-only port-forward for probes. For the live test, stop the local process and run one controller pod with namespace-scoped permissions and in-cluster Service DNS. Restart it and check that the same DGD UID serves the next request.'
     ],
     blocks: [
       ['Ubuntu · after implementation, test and install the CRD in the sandbox', `(
 set -eu
-${byomDir}
-cd operator
+cd "$HOME/byom/operator"
 make generate manifests test
 ${byomSandbox}
 make install
-kubectl -n byom-lab apply --dry-run=server -f config/samples/primary.yaml
+kubectl -n byom-lab apply --dry-run=server -f config/samples/demo.yaml
 )`],
       ['Ubuntu · after deploying your controller, request the first graph', `(
 set -eu
-${byomDir}
-cd operator
+cd "$HOME/byom/operator"
 ${byomSandbox}
-kubectl -n byom-lab apply -f config/samples/primary.yaml
-kubectl -n byom-lab get modelservices,dynamographdeployments,pods
+kubectl -n byom-lab apply -f config/samples/demo.yaml
+kubectl -n byom-lab get modeldeployments,dynamographdeployments,pods
 kubectl -n byom-lab get dynamographdeployments \\
   -o 'custom-columns=NAME:.metadata.name,UID:.metadata.uid,OWNER:.metadata.ownerReferences[0].uid'
-kubectl -n byom-lab get modelservice primary -o jsonpath='{.status}'
+kubectl -n byom-lab get modeldeployment demo -o jsonpath='{.status}'
 )`]
     ],
-    check: 'Show two reconciles with zero writes on the second, one child after a restart, and a real stream from the operator-created graph. Removing the parent should eventually remove only its owned graph. Test deletion in the sandbox and recreate primary for Lab 08.',
+    check: 'Show two reconciles with zero writes on the second, one child after a restart, and a real stream from the operator-created graph. Removing the parent should eventually remove only its owned graph. Test deletion in the sandbox and recreate demo for Lab 08.',
     evidence: 'Go commit, watch and RBAC choices, parent generation, DGD UID across restart, stale event test, GPU stream and deletion result.',
     refs: [
       ['Implement a controller', 'https://book.kubebuilder.io/cronjob-tutorial/controller-implementation', 'Trace reads, child ownership, status updates and requeues.'],
@@ -325,7 +322,7 @@ kubectl -n byom-lab get modelservice primary -o jsonpath='{.status}'
     hours: '3–5 h', mode: 'Go + GPU', link: ['#plan/5', 'Bound the queue'],
     concept: 'Put a small Go gateway behind one internal Service. Keep it alive while graphs change. Use it for admission, deadlines and draining. Dynamo’s frontend still handles inference requests and worker discovery.',
     steps: [
-      'Start with one gateway replica and a fixed client alias, primary. Resolve the verified active frontend Service inside the namespace. Expose GET /v1/models and POST /v1/chat/completions. Map primary to the correct served ID and forward streaming chunks promptly. Keep access private.',
+      'Extend the Day 15 Go gateway. Start with one replica and the existing client alias, lab. Resolve the verified active frontend Service inside the namespace. Expose GET /v1/models and POST /v1/chat/completions. Map lab to the correct served ID and forward streaming chunks promptly. Keep access private.',
       'Cap body size and in-flight requests. Start with two slots and no waiting queue. Return 429 for saturation and 503 while draining or unready. Set connect and first-response deadlines plus a total request budget. Cancel upstream work on disconnect and always release the slot.',
       'Publish liveness independently of model readiness. Use a generation-specific route and a drain acknowledgement with the active stream count. On lost state, stay closed until a verified route is available. Keep a reachable maintenance response even while the upstream is unavailable.',
       'Use a slow fake upstream in Go tests to hold both slots, time out a call, disconnect and verify the counter returns to zero. Then deploy the gateway, name its Service byom-gateway with port 8080, and repeat with the live worker. Check the status code and first content separately.'
@@ -337,7 +334,7 @@ kubectl -n byom-lab port-forward --address 127.0.0.1 svc/byom-gateway 18102:8080
 )`],
       ['Second Ubuntu shell · inspect all attempted requests', `(
 ${byomDir}
-${byomProbe} --port 18102 --model primary --requests 12 --concurrency 4
+${byomProbe} --port 18102 --model lab --requests 12 --concurrency 4
 )`]
     ],
     check: 'Document one complete stream, a stream cancelled by the client, and an intentional overload response. Fast requests can finish before contention. Use a barrier in the fake upstream for a deterministic 429. Label that evidence as simulated.',
@@ -368,7 +365,7 @@ B failed →  save failed digest     →  release B
 A failed during restore            →  degraded, gateway closed`, 'text'],
       ['Ubuntu · watch status while you change the sample in another shell', `(
 ${byomKube}
-kubectl -n byom-lab get modelservice primary --watch \\
+kubectl -n byom-lab get modeldeployment demo --watch \\
   -o 'custom-columns=GEN:.metadata.generation,SEEN:.status.observedGeneration,PHASE:.status.phase,ACTIVE:.status.activeProfile.revision,FAILED:.status.failedDigest'
 )`]
     ],
@@ -397,11 +394,11 @@ set -eu
 ${byomDir}
 run=$(mktemp -d results/gateway.XXXXXX)
 echo "$run"
-${byomProbe} --port 18102 --model primary
+${byomProbe} --port 18102 --model lab
 for trial in 1 2 3; do
   for c in 1 4; do
     file="$run/trial-$trial-c$c.jsonl"
-    ${byomProbe} --port 18102 --model primary --requests 20 --concurrency "$c" > "$file" ||
+    ${byomProbe} --port 18102 --model lab --requests 20 --concurrency "$c" > "$file" ||
       echo "Check failed attempts in $file"
     tail -1 "$file"
   done
@@ -411,11 +408,11 @@ done
 ${byomDir}
 file=$(mktemp results/drill.XXXXXX)
 echo "$file"
-${byomProbe} --port 18102 --model primary --timeout 3 --requests 180 --interval 1 | tee "$file"
+${byomProbe} --port 18102 --model lab --timeout 3 --requests 180 --interval 1 | tee "$file"
 )`],
       ['Another Ubuntu shell · timestamp the fault and inspect the sandbox', `(
 ${byomKube}
-kubectl -n byom-lab get pods,dynamographdeployments,modelservices
+kubectl -n byom-lab get pods,dynamographdeployments,modeldeployments
 date +%s%3N
 )`]
     ],
@@ -457,7 +454,7 @@ function byomCard() {
 
 function byomArchitecture() {
   const rows = [
-    ['Deployment', [['ModelService',5],['Go controller',7],['Dynamo graph',4],['Dynamo operator',4]]],
+    ['Deployment', [['ModelDeployment',5],['Go controller',7],['Dynamo graph',4],['Dynamo operator',4]]],
     ['Request', [['Client',2],['Go gateway',8],['Dynamo frontend',4],['vLLM on GPU',4]]]
   ];
   return `<section class="surface reading-block byom-architecture">

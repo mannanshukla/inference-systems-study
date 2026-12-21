@@ -13,7 +13,7 @@ Distinguish the provided Go planner and 12 test cases from code I implemented. C
 Return up to two concise bullets using verified contributions and measured results only. Include sample size, failure scenario and hardware where relevant. Do not claim zero downtime, multi-GPU scale or production use without evidence. If only the starter exists, leave the résumé unchanged and give me the missing evidence checklist.`;
 function project(){
 return `<div class="eyebrow">Bring your own model / Days 01–90</div><h1>Single-GPU model rollouts</h1><p class="lead">Deploy a model by ID. Reject a request that won’t fit. Recover from a broken revision without a human fixing the cluster.</p>
-<div class="actions"><a class="btn" href="tools/byom.zip" download>Download project starter ↓</a><a href="#day/1">Start Day 1 →</a></div>
+<div class="actions"><a class="btn" href="tools/byom.zip" download>Download project starter ↓</a><a href="#day/1">Start Day 1 →</a><a href="#byom">Dynamo and vLLM labs →</a></div>
 <h2>What to build</h2><p>Build one repository from your first Python request through your final Kubernetes demo. Start with an approved catalog of local models and immutable revisions. Keep credentials, arbitrary code and remote uploads out of the API. Only one worker can occupy the slot. Use CPU mocks in kind to prove the control plane first.</p>
 ${snippet('Day 22 · inside the starter project','cd planner && go test -v ./...')}
 <p>The scaffold passes 3 of 12 tests. Implement the remaining transitions in plan.go. The starter has no cluster client or GPU launcher.</p>
@@ -57,10 +57,14 @@ function journal(){return `<div class="eyebrow">Local notebook</div><h1>Evidence
 function meter(){$('#meter').textContent=days.filter(({d})=>done(d)).length+' / 90 complete'}
 function render(){
  let [path,n]=location.hash.slice(1).split('/');
- if(!['today','day','course','project','setup','quorum','notes'].includes(path))path='today';
+ if(path==='engine') {history.replaceState(null,'','#byom');path='byom';n=''}
+ if(['overview','plan','first-token','internals','curriculum','lesson','lab','labs','interview','question','stories','progress'].includes(path)){
+   location.replace('./foundations.html'+location.hash);return
+ }
+ if(!['today','day','course','project','byom','setup','quorum','notes'].includes(path))path='today';
  const d=path==='day'&&days[Number(n)-1]?Number(n):next();
- $('nav').innerHTML=Object.entries({today:'Today',course:'Course',project:'Project',setup:'Lab',notes:'Notebook'}).map(([k,t])=>`<a ${k===({day:'today',quorum:'setup'}[path]||path)?'aria-current="page"':''} href="#${k}">${t}</a>`).join('');
- const views={course,project,notes:journal,quorum,setup:()=>`<div class="eyebrow">Ubuntu / 4090</div><h1>Workstation lab</h1><div class="actions"><a href="#quorum">Replica simulator →</a><a href="#day/36">Kubernetes lab →</a></div>${infraSetup()}<a href="#day/1">Open day one →</a>`};
+ $('nav').innerHTML=Object.entries({today:'Today',course:'Course',project:'Project',byom:'BYOM',setup:'Lab',notes:'Notebook'}).map(([k,t])=>`<a ${k===({day:'today',quorum:'setup'}[path]||path)?'aria-current="page"':''} href="#${k}">${t}</a>`).join('');
+ const views={course,project,byom:()=>ramanPlan.page(n),notes:()=>journal()+ramanPlan.notebook(),quorum,setup:()=>`<div class="eyebrow">Ubuntu / 4090</div><h1>Workstation lab</h1><div class="actions"><a href="#quorum">Replica simulator →</a><a href="#day/36">Kubernetes lab →</a></div>${infraSetup()}<a href="#day/1">Open day one →</a>`};
  main.innerHTML=views[path]?`<article class="page">${views[path]()}</article>`:day(d);
  if(path==='quorum')simulate();
  meter();document.title=$('h1').innerText+' · Raman';window.scrollTo(0,0);main.focus({preventScroll:true})

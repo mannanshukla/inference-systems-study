@@ -1,0 +1,11 @@
+__pycache__/
+*.pyc
+*.csv
+*.sqlite*
+*.db*
+kind.config
+*.kubeconfig
+.env
+starter.zip
+dynamo/snapshots/
+dynamo/results/

@@ -1,12 +1,11 @@
-# Systems Lab
+# Raman · Systems Engineering
 
-A self-paced workspace for infrastructure, site reliability engineering and GPU inference. Each of the 16 lessons starts with a question, explains the mechanism and asks you to predict an experiment. The course also includes a 10-step RTX 4090 setup guide, 36 timed interview questions and 10 project-story prompts.
-
-[Open the live study lab](https://inference-systems-study.spwt.app/)
+[Open Raman](https://inference-systems-study.spwt.app/) to continue your day in the 90-session course. The [BYOM labs](https://inference-systems-study.spwt.app/#byom) extend the same project with NVIDIA Dynamo and vLLM. Your course and GPU lab notes share a [notebook](https://inference-systems-study.spwt.app/#notes) and have independent progress.
 
 ## Where to start
 
-- [BYOM study plan](https://inference-systems-study.spwt.app/#byom) is the main project. Ten labs across five suggested weeks take you from a vLLM baseline on one RTX 4090 to a Kubernetes operator for NVIDIA Dynamo. Implement admission, a streaming gateway, replacement and rollback. [Start with the access checks](https://inference-systems-study.spwt.app/#byom/1). The website provides a local workload client and a blank report. The operator, gateway and deployment are exercises for the learner.
+- [Day 1](https://inference-systems-study.spwt.app/#day/1) sets up the local mock worker. [Course](https://inference-systems-study.spwt.app/#course) lists all 13 weeks and [Project](https://inference-systems-study.spwt.app/#project) describes the rollout controller.
+- [BYOM study plan](https://inference-systems-study.spwt.app/#byom) pairs ten labs with the relevant course days. Use the same ~/byom checkout. Start with a host baseline on one RTX 4090, then test a Kubernetes operator for NVIDIA Dynamo, admission, a streaming gateway, replacement and rollback. Keep the real GPU work separate from CPU fixtures.
 - [Foundations](https://inference-systems-study.spwt.app/#plan) retains the original ten units and 50 tasks as optional background. Each unit links to a related BYOM lab.
 - [First-token lab](https://inference-systems-study.spwt.app/#first-token) follows one request through a routing decision, a private SSH tunnel, a streaming client, a KV cache estimate, monitoring and a replay. You can run the simulations without a GPU.
 - [vLLM internals](https://inference-systems-study.spwt.app/#internals) links four experiments to versioned source code and tests for scheduling, speculative decoding, cache management and multi-host routing.
@@ -24,11 +23,14 @@ python3 -m http.server 8000 --bind 127.0.0.1 --directory site
 
 Open [the local preview](http://127.0.0.1:8000/). The browser fetches the course data over HTTP. The site needs no build step or package installation.
 
-Run `node --test tests/study.test.js` with Node.js 20+ and Python 3 to check course links, calculations and agreement between the browser replay and the downloadable Python model.
+Run `node --test tests/study.test.js` with Node.js 20+, Python 3.9+ and Go 1.22+ to check course links, calculations and agreement between the browser replay and the downloadable Python model.
 
 ## Project files
 
 - [site/](site/) contains the files deployed to Spawnpoint. Use this directory as the static site root.
+- [site/data.js](site/data.js), [site/labs.js](site/labs.js), [site/studio.js](site/studio.js) and [site/studio.css](site/studio.css) run the recovered December 19 Raman course. Commit `7139a89` preserves the five original public files including the homepage. The later fleet extension was unavailable.
+- [site/raman-plan.js](site/raman-plan.js) renders the BYOM tab from [site/byom.js](site/byom.js) in Raman. The earlier Systems Lab interface remains available in [site/foundations.html](site/foundations.html).
+- [raman-starter/](raman-starter/) contains the reconstructed CPU exercises. Run `python3 -IB scripts/package_raman.py` after editing the fixtures or the shared stream probe. This rebuilds [site/tools/byom.zip](site/tools/byom.zip) and updates the checksum shown on Day 1. The Python and Go exercises begin with one and nine intentionally failing tests respectively.
 - [site/library.json](site/library.json) holds the lessons, resources, experiments, interview checkpoints, setup guide, and story prompts.
 - [site/workbench.json](site/workbench.json) holds the two guided paths and ten study units. [site/models.js](site/models.js) contains the deterministic calculations.
 - [site/byom.js](site/byom.js) contains the five-week lab sequence, architecture links, commands and interactive memory estimate. [site/byom.css](site/byom.css) supplies the project-specific layout.
@@ -40,7 +42,7 @@ Run `node --test tests/study.test.js` with Node.js 20+ and Python 3 to check cou
 
 ## Deployment
 
-Every push to `main` queues a [GitHub Actions deployment](https://github.com/mannanshukla/inference-systems-study/actions/workflows/deploy.yml). The workflow validates the site, verifies the existing Spawnpoint project ID, name, and URL, then uploads the committed contents of `site/`. It waits for the deployment to finish and checks the live homepage against the commit.
+Before publishing, compare the live files with the deployed commit and preserve any changes made outside Git. Every push to `main` queues a [GitHub Actions deployment](https://github.com/mannanshukla/inference-systems-study/actions/workflows/deploy.yml). The workflow validates the site, verifies the existing Spawnpoint project ID, name, and URL, then uploads the committed contents of `site/`. It waits for the deployment to finish and checks the live homepage against the commit.
 
 The GitHub `production` environment is restricted to `main`. To rotate its `SPAWNPOINT_TOKEN` secret, create a replacement in the [Spawnpoint console](https://app.getspawnpoint.com/console#tokens) and run the following command in this repository. Paste the token into the hidden prompt.
 
@@ -52,6 +54,6 @@ Run the workflow manually on `main` to verify the new token before revoking the 
 
 ## Saved progress
 
-The browser stores mastery, checklists, interview ratings and notes in local storage for each origin. The live site and a local preview have separate progress. Keep existing lesson, question, setup, story, path and task indices stable. Each unit retains the five consecutive task indices and `sys-week-*` evidence key from the original [Time to First Token](https://github.com/patchy631/time-to-first-token) inspired schedule.
+Raman retains its `byom-v1-<day>-note` and `byom-v1-<day>-done` entries. The browser stores mastery, checklists, interview ratings and notes in local storage for each origin. The live site and a local preview have separate progress. Keep existing lesson, question, setup, story, path and task indices stable. Each unit retains the five consecutive task indices and `sys-week-*` evidence key from the original [Time to First Token](https://github.com/patchy631/time-to-first-token) inspired schedule.
 
 BYOM uses `sys-path-byom` and `sys-unit-byom-*` for checkmarks and evidence. Progress on the previous project is never imported as BYOM work. The progress page shows archived `sys-path-engine` and `sys-unit-engine-*` entries only when present. The browser never connects to the workstation or reads lab results.

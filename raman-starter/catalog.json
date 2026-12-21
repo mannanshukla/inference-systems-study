@@ -1,0 +1,8 @@
+{
+  "lab": {
+    "v1": {"peakMiB": 12288, "ready": true},
+    "v2": {"peakMiB": 12288, "ready": true},
+    "broken": {"peakMiB": 12288, "ready": false},
+    "oversize": {"peakMiB": 23552, "ready": true}
+  }
+}

@@ -1,0 +1,22 @@
+/* Keep the course layout. These additions serve the BYOM lab pages. */
+.plan-week { margin: 36px 0; }
+.plan-week .eyebrow { margin-bottom: 6px; }
+.plan-week h2 { margin: 0 0 6px; }
+.plan-row > span:first-of-type { flex: 1; font-weight: 600; }
+.plan-row span small { display: block; margin-top: 4px; }
+.plan-steps { padding-left: 1.45rem; }
+.plan-steps li { margin: 0 0 16px; padding-left: 5px; }
+.plan-steps li::marker { font-weight: 600; color: #086453; }
+.plan-budget label { display: block; margin-bottom: 18px; }
+.plan-budget select { margin-left: 6px; padding: 5px; color: inherit; background: white; font: inherit; border: 1px solid #bfcec4; border-radius: 6px; }
+.plan-budget input, .plan-budget meter { display: block; width: 100%; margin: 7px 0; }
+.plan-budget input:focus-visible, .plan-budget select:focus-visible, textarea:focus-visible { outline: 3px solid #d99b29; }
+.page { overflow-wrap: anywhere; }
+@media(max-width: 460px) {
+  nav { flex-wrap: wrap; }
+  nav a { padding-inline: 2px; }
+}
+@media(max-width: 370px) {
+  nav a { font-size: 12px; padding-inline: 1px; }
+  .code > div { gap: 8px; }
+}
