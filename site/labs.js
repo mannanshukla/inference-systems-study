@@ -84,8 +84,8 @@ let hints=[
 'Create ledger.py and test_ledger.py in the repository root. Use a fresh temporary database per test. Use BEGIN IMMEDIATE or guarded writes and verify row counts. Never store cluster credentials in SQLite.',
 'Install Docker, kind and kubectl. Write the Dockerfile first. Copy only worker.py and catalog.json, run as a non-root user and use python worker.py --container inside the Pod. Run setup once. This cluster uses CPU fixtures only.',
 'Follow the Kubebuilder quick start for prerequisites. Use the generated module’s Go version. Scaffold once in a new folder. Inspect generated resources and point the manager only at the kind-byom context.',
-'Keep the controller on the host and start with synthetic measurements. For the optional vLLM adapter, match the served name in the models listing, send the smoke request using that name and verify its response model. Keep the public alias lab in the gateway. Reserve 3072 MiB of 24576 MiB and subtract unrelated usage. Test the equality boundary. Do not schedule real GPU Pods on an occupied card.',
-'Run the controller locally. Give the gateway a loopback-only admin port 19103. For the mock, use a supervised port-forward on 19102 to the active Pod. Reconnect after UID changes. Place deadlines on probes.',
+'Keep the controller on the host and start with synthetic measurements. In the mock planner, reserve 3072 MiB of 24576 MiB and subtract unrelated usage. Use Day 52’s separate profile for the real model. Test the equality boundary. Do not schedule real GPU Pods on an occupied card.',
+'In kind, run the mock controller locally. Give the gateway a loopback-only admin port 19103. For the mock, use a supervised port-forward on 19102 to the active Pod. Reconnect after UID changes. Place deadlines on probes.',
 'Implement /metrics before fetching it. Check permissions for the service account separately from your own user. Use the private kind cluster for policy experiments.',
 'The register script is a toy, separate from the real API server. Compare its results with the simulator. For process failures, stop only the foreground manager and restart it in the same lab context.',
 'The supplied probe is serial. Extend it for fixed-rate arrivals before interpreting outage duration. Use a new filename per run. Run the gateway on 19100 and keep CPU and real model data separate.',
@@ -112,6 +112,8 @@ metadata:
 spec:
   modelID: lab
   revision: v1
+  maxModelLen: 4096
+  maxSequences: 4
 YAML
 k get modeldeployments,pods`):''}
 ${i===8?snippet('Second shell · after implementing rejection and recovery',`k patch modeldeployment demo --type merge -p '{"spec":{"revision":"broken"}}'`):''}

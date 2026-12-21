@@ -150,43 +150,39 @@ test('cache sizing, scheduled tokens, admission limits and price constraints', (
   assert.equal(models.priceRoute(1024,512,1535,80,500).picked,undefined);
 });
 
-test('the ten BYOM labs replace the engine project and have independent notes and checks', () => {
-  const done = [], original = [0, 8, 49];
-  const study = vm.runInNewContext(file('byom.js') + '\n' + file('workbench.js') +
-    '\n({byomLabs,byomWeeks,byomIndex,byomCard,byomNext,byomLab,byomRelated,pathDone,unitList})', {
-      workbook, indices: key => key === 'sys-path-plan' ? original : key === 'sys-path-byom' ? done : [0,1,2],
-      icon:()=>'', iconTile:()=>'', esc:String, mono:String, pad:String, sectionLabels:{byom:'BYOM'},
-      textLink:(url,label)=>`<a href="${url}">${label}</a>`, pageHead:(t,p,m)=>t+p+m, sectionHead:String,
-      buttonLink:(url,label)=>`<a href="${url}">${label}</a>`, noteBox:String, bar:()=>''
+test('daily serving exercises keep the command examples, sources and legacy routes', () => {
+  const study = vm.runInNewContext(file('data.js') + '\n' + file('byom.js') + '\n' + file('workbench.js') +
+    '\n({servingDays,servingSources,courseRouteForLab,relatedDay,ramanCard,unitList})', {
+      workbook, indices: () => [], icon:()=>'', esc:String, mono:String, pad:String,
+      textLink:(url,label)=>`<a href="${url}">${label}</a>`,
+      buttonLink:(url,label)=>`<a href="${url}">${label}</a>`
     });
-  assert.equal(study.byomLabs.length, 10);
-  assert.equal(study.byomWeeks.length, 5);
   assert.ok(!file('index.html').includes('engine.js'));
-  assert.ok(!study.unitList().includes('#engine'));
-  assert.ok(!study.byomIndex().includes('#engine'));
-  assert.ok(!study.byomNext().started);
-  for (const [i,lab] of study.byomLabs.entries()) {
-    const n = i+1;
-    assert.ok(lab.ask && lab.concept && lab.check && lab.evidence && lab.steps.length >= 3);
-    assert.ok(study.byomCard().includes(`href="#byom/${n}"`));
-    assert.ok(study.byomIndex().includes(`href="#byom/${n}"`));
-    assert.equal(study.byomNext().url, '#byom/'+n);
-    assert.ok(study.byomRelated(i).label.includes('BYOM lab'));
-    const html = study.byomLab(i);
-    for (let j=1; j<=10; j++) assert.ok(html.includes(`href="#byom/${j}"`));
-    assert.ok(html.includes(`sys-unit-byom-${i}`));
-    assert.ok(html.includes(`data-path="byom" data-index="${i}"`));
-    assert.equal(html.includes('data-byom-budget'), n===6);
-    for (const [,url] of lab.refs) assert.equal(new URL(url).protocol, 'https:');
-    const [path, arg] = lab.link[0].slice(1).split('/');
+  assert.doesNotMatch(study.unitList()+study.ramanCard(), /#(engine|byom)/);
+  assert.match(study.ramanCard(), /\.\/#course/);
+  const assignments = Object.entries(study.servingDays);
+  assert.equal(assignments.flatMap(([,task])=>task.blocks || []).length,25);
+  for (const [d,task] of assignments) {
+    assert.ok(d>=1 && d<=90 && task.guide.length);
+    assert.doesNotMatch(task.guide.join(' '), /Labs? \d/);
+    for (const i of task.sources) assert.ok(study.servingSources[i]);
+  }
+  for (const source of study.servingSources) {
+    for (const [,url,why] of source.refs) {
+      assert.equal(new URL(url).protocol, 'https:');
+      assert.ok(why);
+    }
+    const [path, arg] = source.link[0].slice(1).split('/');
     if (path === 'lesson') assert.ok(lessons[Number(arg)-1]);
     else if (path === 'plan') assert.ok(workbook.units[Number(arg)-1]);
     else assert.ok(workbook.paths[path].units.some(u => u.id === arg));
-    done.push(i);
   }
-  assert.ok(study.byomNext().finished);
-  assert.deepEqual(study.pathDone('plan'),original);
-  assert.deepEqual(study.pathDone('byom'),done);
+  for (const [i,d] of [10,11,37,39,43,52,46,57,61,78].entries()) {
+    assert.equal(study.courseRouteForLab(i+1), '#day/'+d);
+    assert.ok(study.servingDays[d]);
+    assert.match(study.relatedDay(i).url, /^\.\/#day\/[1-9]\d?$/);
+  }
+  for (const bad of [undefined,0,11,'x']) assert.equal(study.courseRouteForLab(bad),'#course');
 });
 
 test('BYOM capacity examples show block rounding, one-device limits and GQA memory', () => {
@@ -199,11 +195,11 @@ test('BYOM capacity examples show block rounding, one-device limits and GQA memo
 });
 
 test('BYOM examples parse and the pinned probe matches the published file', () => {
-  const {byomLabs,byomProbeSHA} = vm.runInNewContext(file('byom.js') + '\n({byomLabs,byomProbeSHA})');
+  const {servingDays,byomProbeSHA} = vm.runInNewContext(file('byom.js') + '\n({servingDays,byomProbeSHA})');
   const hash = require('node:crypto').createHash('sha256').update(file('tools/byom_probe.py')).digest('hex');
   assert.equal(byomProbeSHA, hash);
   assert.ok(file('tools/byom-report.md').includes('Failure timeline'));
-  for (const lab of byomLabs) for (const [label,input,format] of lab.blocks) {
+  for (const task of Object.values(servingDays)) for (const [label,input,format] of task.blocks || []) {
     assert.ok(label && input.trim());
     if (!format) execFileSync('bash',['-n'],{input});
     if (format === 'yaml' && input.includes('import torch')) {
@@ -265,38 +261,53 @@ for invalid in [[], rows[:-1], rows + [rows[0]], [dict(rows[0],mode='smoke')] + 
 `,path]);
 });
 
-test('Raman retains the original 90 sessions and adds ten independent Dynamo labs', () => {
+test('Raman integrates BYOM in 90 sessions with one notebook and preserved progress', () => {
   const scripts = [...file('index.html').matchAll(/<script defer src="([\w.-]+)\.js\?v=[\w.-]+"/g)]
     .map(match => file(match[1]+'.js'));
   const storage = new Map([['byom-v1-1-done','1'],['byom-v1-1-note','old <note>'],
-    ['sys-unit-byom-0','"new <evidence>"'],['sys-path-byom','[0]']]);
+    ['sys-unit-byom-0','"old <evidence>"'],['sys-path-byom','[0,2]'],
+    ['byom-v1-10-note','day ten'],['sys-unit-byom-5','"GPU note"']]);
   const elements = {main:{focus(){}}, '#meter':{}, nav:{}, h1:{innerText:'Raman'}};
   const scope = vm.createContext({
     document:{querySelector:q=>elements[q], addEventListener(){}},
     window:{scrollTo(){}},location:{hash:''}, localStorage:{getItem:k=>storage.get(k)},
   });
   scripts.forEach(script => vm.runInContext(script,scope));
-  assert.match(elements.nav.innerHTML,/href="#byom"/);
+  assert.doesNotMatch(elements.nav.innerHTML,/href="#byom"/);
   assert.match(elements.main.innerHTML,/Day 02 \/ 90/);
   assert.equal(elements['#meter'].textContent,'1 / 90 complete');
-  const {days, checks, weeks, day, ramanPlan} = vm.runInContext('({days,checks,weeks,day,ramanPlan})',scope);
+  const {days,checks,weeks,day,course,journal,journalText} =
+    vm.runInContext('({days,checks,weeks,day,course,journal,journalText})',scope);
   assert.equal(days.length,90);
   assert.equal(checks.length,90);
   assert.equal(weeks.length,13);
+  assert.equal((course().match(/class="week"/g) || []).length,13);
+  assert.match(course(),/NVIDIA Dynamo/);
+  assert.doesNotMatch(course(),/#byom/);
   for (let i=1;i<=90;i++) {
     const html = day(i);
-    assert.ok(html.includes(`data-finish="${i}"`) && !html.includes('undefined'));
+    assert.equal((html.match(/data-finish=/g) || []).length,1);
+    assert.equal((html.match(/<textarea/g) || []).length,1);
+    assert.ok(html.includes(`data-finish="${i}"`) && html.includes(`data-day="${i}"`));
+    assert.ok(html.includes(checks[i-1].replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')));
+    assert.doesNotMatch(html, /undefined|ModelService|#byom|data-plan-finish|data-plan-note/);
+    assert.equal(html.includes('id="plan-estimate"'), i===52);
   }
-  assert.ok(day(1).includes('old &lt;note&gt;'));
-  assert.match(ramanPlan.page(),/Continue lab 02/);
-  assert.match(ramanPlan.page('1'),/new &lt;evidence&gt;/);
-  for (let i=1;i<=10;i++) {
-    const html = ramanPlan.page(String(i));
-    assert.ok(html.includes(`data-plan-note="${i-1}"`));
-    assert.ok(!html.includes('undefined') && !html.includes('ModelService'));
-    assert.equal(html.includes('id="plan-estimate"'),i===6);
-    assert.ok(days[Number(html.match(/href="#day\/(\d+)"/)[1])-1]);
-  }
+  assert.match(day(1),/old &lt;note&gt;/);
+  assert.match(day(10),/old &lt;evidence&gt;/);
+  assert.match(day(13),/--port 18100/);
+  assert.match(day(39),/Dynamo operator/);
+  assert.match(day(41),/--port 18101/);
+  assert.match(day(43),/kubebuilder create api/);
+  assert.match(day(56),/dynamographdeployments/);
+  assert.match(day(57),/--port 18102/);
+  assert.match(day(61),/failed model swap/);
+  assert.match(day(80),/18100 direct, 18101 frontend, 18102 gateway/);
+  assert.match(day(82),/byom-report.md/);
+  assert.equal(journalText(10),'day ten\n\nEarlier BYOM lab 01 · completed\nold <evidence>');
+  assert.equal(journalText(37),'Earlier BYOM lab 03 · completed');
+  assert.match(journal(),/GPU note/);
+  assert.equal((journal().match(/old &lt;evidence&gt;/g) || []).length,1);
   assert.equal(elements['#meter'].textContent,'1 / 90 complete');
 });
 

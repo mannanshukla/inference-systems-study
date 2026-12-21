@@ -71,7 +71,6 @@ function unitBlock(b) {
 
 function pathTotal(key) {
   if (key === 'plan') return workbook.units.reduce((n,w) => n + w.sessions.length, 0);
-  if (key === 'byom') return byomLabs.length;
   return workbook.paths[key].units.length;
 }
 const pathDone = key => indices('sys-path-' + key, pathTotal(key));
@@ -103,13 +102,13 @@ function markStep(input) {
   else done.delete(index);
   write('sys-path-' + key, [...done].sort((a,b) => a - b));
   syncPath();
-  if (key === 'byom') paintRail();
+  if (key === 'plan') paintRail();
   announce(`${done.size} of ${pathTotal(key)} complete.`);
 }
 function pathNav(key, items, current) {
-  const numbered = { plan: 'Unit', byom: 'Lab' }[key];
-  const units = key === 'byom' ? byomLabs : workbook.units;
-  const symbol = {plan:'layers',byom:'infra',internals:'inference'}[key] || 'terminal';
+  const numbered = key === 'plan' ? 'Unit' : '';
+  const units = workbook.units;
+  const symbol = {plan:'layers',internals:'inference'}[key] || 'terminal';
   return `<div class="path-header"><span class="cap-label">${icon(symbol)}${esc(sectionLabels[key])}</span><div id="path-total">${pathMeter(key)}</div></div>
     <nav class="path-nav ${numbered?'plan':key}" aria-label="${esc(sectionLabels[key])} sections">${items.map(([id,label],i) =>
       `<a href="#${key}/${id}" data-part="${i}" ${i === current ? 'aria-current="step"' : ''} ${numbered ? `aria-label="${numbered} ${id}" title="${esc(units[i].title)}"` : ''}><span class="path-tick"></span>${esc(label)}</a>`).join('')}</nav>`;
@@ -121,7 +120,7 @@ function pathNeighbors(items, index) {
 function unitPage(key, index) {
   const path = workbook.paths[key], u = path.units[index];
   const neighbors = path.units.map(item => ['#' + key + '/' + item.id, item.title]);
-  neighbors.push(key === 'first-token' ? ['#internals','Explore vLLM internals'] : ['#byom','Open the BYOM study plan']);
+  neighbors.push(key === 'first-token' ? ['#internals','Explore vLLM internals'] : ['./#course','Open the Raman course']);
   return `<div class="reading">
     ${pathNav(key,path.units.map(item => [item.id,item.label]),index)}
     ${pageHead(u.title,u.intro,`<div class="lesson-meta">${mono(path.subtitle)}<i></i>Step ${index + 1} of ${path.units.length}</div>`)}
@@ -159,7 +158,7 @@ function nextStudyIndex() {
   return workbook.units.findIndex((_,i) => completedTasks(i,done) < 5);
 }
 function studyPrompt() {
-  return `<aside class="lab-prompt">${icon('layers')}<span>Want a sequence to follow? ${textLink('#byom','Follow the BYOM study plan')}</span></aside>`;
+  return `<aside class="lab-prompt">${icon('layers')}<span>Want a sequence to follow? ${textLink('./#course','Follow the 90-day course on Raman')}</span></aside>`;
 }
 function returnToUnit(bottom) {
   const i = route.unit - 1;
@@ -191,27 +190,42 @@ function studyResume() {
     </article>`;
 }
 
+function relatedDay(index) {
+  const day = [11,52,65,41,18,53,80,61,57,84][index];
+  const title = weeks[Math.floor((day-1)/7)].days[(day-1)%7][0];
+  return { url: './#day/' + day, label: 'Day ' + day + ' · ' + title };
+}
+
+function ramanCard() {
+  return `<article class="surface resume-card build-resume">
+    <div class="path-header"><span class="cap-label">${icon('infra')}Raman</span>${mono('13 weeks · 90 days')}</div>
+    <h2>Bring Your Own Model</h2>
+    <p>Build a Go operator that checks GPU capacity, deploys small models with NVIDIA Dynamo and vLLM, and rolls back failed updates.</p>
+    <div class="study-links">${buttonLink('./#today','Continue on Raman','play',true)}${textLink('./#course','View course')}</div>
+  </article>`;
+}
+
 function unitList(current = -1) {
   const done = pathDone('plan');
   return `<nav class="unit-list list-surface" aria-label="Study plan units">${workbook.units.map((unit,i) =>
     `<a class="unit-row${completedTasks(i,done) === 5 ? ' completed' : ''}" href="#plan/${i+1}" ${i === current ? 'aria-current="step"' : ''}>
-       <span class="unit-number">${pad(i+1)}</span><span class="row-copy"><strong>${esc(unit.title)}</strong><span>${esc(unit.question)}</span><span class="build-line">${esc(byomRelated(i).label)}</span></span>
+       <span class="unit-number">${pad(i+1)}</span><span class="row-copy"><strong>${esc(unit.title)}</strong><span>${esc(unit.question)}</span><span class="build-line">${esc(relatedDay(i).label)}</span></span>
        <span class="task-count">${unitStatus(i,done)}</span>${icon('chevron')}</a>`).join('')}</nav>`;
 }
 function studyIndex() {
   return `<div class="reading">
-    ${pageHead('Foundations','Use these units when a BYOM lab raises a question about Linux, networking, Kubernetes or inference. Each unit has five practice tasks. You can start the project at any time.',`<div class="lesson-meta">${icon('layers')}10 units <i></i> 16 lessons <i></i> 50 tasks</div>`)}
-    <div class="plan-grid build-grid">${byomCard()}${studyResume()}</div>
+    ${pageHead('Foundations','Use these units when a course day raises a question about Linux, networking, Kubernetes or inference. Each unit has five practice tasks. You can start the project at any time.',`<div class="lesson-meta">${icon('layers')}10 units <i></i> 16 lessons <i></i> 50 tasks</div>`)}
+    <div class="plan-grid build-grid">${ramanCard()}${studyResume()}</div>
     <section class="page-section">${sectionHead('All units',textLink('#progress',unitsComplete() + ' of ' + workbook.units.length + ' complete'))}
     ${unitList()}</section>
-    <section class="surface reading-block">${prose('Checking all five tasks completes a unit. BYOM labs, lesson mastery and interview ratings each have their own progress.')}
+    <section class="surface reading-block">${prose('Checking all five tasks completes a unit. These optional tasks are independent of the 90 days on Raman.')}
     ${fold('Original pacing notes',`<p class="muted">The earlier calendars are retained for reference. Follow the unit order above for the current course.</p><div class="plan-surface"><div class="plan-tabs" role="tablist" aria-label="Study schedule">${course.overview.studyPlan.map((plan, i) => `<button type="button" role="tab" id="plan-tab-${i}" aria-controls="plan-panel-${i}" aria-selected="${i === selectedPlan}" tabindex="${i === selectedPlan ? 0 : -1}" data-plan="${i}">${esc(i === 2 ? 'Daily session' : plan.title)}</button>`).join('')}</div>
         ${course.overview.studyPlan.map((plan, i) => `<div class="plan-panel" id="plan-panel-${i}" role="tabpanel" tabindex="0" aria-labelledby="plan-tab-${i}" ${i === selectedPlan ? '' : 'hidden'}>${i === 2 ? `<h3>${esc(plan.title)}</h3>` : ''}${planContent(plan, i)}</div>`).join('')}</div>`)}</section>
     <p class="plan-credit">Exercises adapted for Systems Lab. The original schedule was inspired by <a class="text-link" target="_blank" rel="noopener noreferrer" href="https://github.com/patchy631/time-to-first-token">Time to First Token ${icon('link')}</a>.</p></div>`;
 }
 
 function studyUnit(index) {
-  const u = workbook.units[index], number = index+1, related = byomRelated(index);
+  const u = workbook.units[index], number = index+1, related = relatedDay(index);
   const through = hash => hash + '?unit=' + number;
   const nav = workbook.units.map((unit,i) => ['#plan/' + (i+1), 'Unit ' + pad(i+1) + ' · ' + unit.title]);
   nav.push(['#progress','Review your progress']);
@@ -240,5 +254,5 @@ function studyUnit(index) {
       ${u.questions.map(n=>`<a class="resource-row" href="${through('#question/'+n)}"><span><strong>${esc(questions[n-1].question)}</strong></span>${icon('chevron')}</a>`).join('')}
     </section>
     ${pathNeighbors(nav,index)}
-    <div class="return-line">${textLink('#byom','Open the BYOM study plan')}</div></div>`;
+    <div class="return-line">${textLink('./#course','Open the Raman course')}</div></div>`;
 }

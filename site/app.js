@@ -7,7 +7,7 @@ const keys = { mastery: 'systems-v2-mastered', setup: 'sys-setup', ratings: 'sys
 const memory = new Map();
 const unsaved = new Set();
 const navGroups = [
-  { label: 'Workspace', items: [['overview', 'Overview', 'overview'], ['byom','BYOM study plan','infra'], ['plan','Foundations','layers'], ['curriculum', 'Curriculum', 'book']] },
+  { label: 'Workspace', items: [['overview', 'Overview', 'overview'], ['plan','Foundations','layers'], ['curriculum', 'Curriculum', 'book']] },
   { label: 'Workbench', items: [['first-token', 'First-token lab', 'terminal'], ['internals', 'vLLM internals', 'inference'], ['setup', '4090 setup', 'workstation'], ['labs', 'Lab notebook', 'notebook']] },
   { label: 'Practice', items: [['interview', 'Interview gym', 'interview'], ['stories', 'Project stories', 'stories']] }
 ];
@@ -99,10 +99,6 @@ function readRoute() {
   const [view = '', arg = ''] = path.split('/');
   const unit = Number(new URLSearchParams(query).get('unit'));
   if (!view || view === 'start') return { view: 'overview', arg: '' };
-  if (view === 'engine') {
-    history.replaceState(null, '', '#byom');
-    return { view: 'byom', arg: '' };
-  }
   const aliases = { learn: 'curriculum', rehearse: 'interview', story: 'stories' };
   return { view: aliases[view] || view, arg, unit: Number.isInteger(unit) && workbook.units[unit - 1] ? unit : 0 };
 }
@@ -118,8 +114,8 @@ function paintRail() {
   progress.classList.toggle('active', active === 'progress');
   if (active === 'progress') progress.setAttribute('aria-current', 'page');
   else progress.removeAttribute('aria-current');
-  const count = pathDone('byom').length, total = pathTotal('byom');
-  progress.innerHTML = `<span class="rail-progress-title">${icon('progress')}Your progress<span class="mono">${proportion(count, total)}%</span></span>${bar(count,total)}<span class="rail-progress-label">${count} of ${total} BYOM labs</span>`;
+  const count = pathDone('plan').length, total = pathTotal('plan');
+  progress.innerHTML = `<span class="rail-progress-title">${icon('progress')}Your progress<span class="mono">${proportion(count, total)}%</span></span>${bar(count,total)}<span class="rail-progress-label">${count} of ${total} foundation tasks</span>`;
   paintDevice();
 }
 
@@ -192,20 +188,19 @@ function planContent(plan, index) {
 }
 
 function overview() {
-  const next = byomNext();
   return `<section class="hero" aria-labelledby="hero-title">
     <img src="./assets/processor.webp" alt="" class="hero-art" fetchpriority="high">
     <div class="hero-copy"><p class="eyeline"><span class="short-rule"></span>${esc(course.intro.kicker)}</p>
       <h1 id="hero-title">Build it. Operate it.<br><span>Understand it.</span></h1>
       <p class="hero-description">${esc(course.intro.description)}</p>
-      <div class="hero-actions">${buttonLink(next.started ? next.url : '#byom', next.started ? next.action : 'Build BYOM', 'play')}
+      <div class="hero-actions">${buttonLink('./#today', 'Continue on Raman', 'play')}
         ${buttonLink('#first-token', 'First-token lab', 'terminal', true)}
       </div>
     </div></section>
     <section class="page-section" aria-label="${esc(course.overview.title)}">${sectionHead('Learning tracks', textLink('#curriculum', 'View curriculum'))}
       <div class="track-grid">${tracks.map(trackCard).join('')}</div></section>
-    <section class="page-section">${sectionHead('Study plan', textLink('#byom', 'All 10 BYOM labs'))}
-      <div class="plan-grid build-grid">${byomCard()}${studyResume()}</div></section>`;
+    <section class="page-section">${sectionHead('Study plan', textLink('./#course', 'All 90 days'))}
+      <div class="plan-grid build-grid">${ramanCard()}${studyResume()}</div></section>`;
 }
 
 function trackFilters(view, current) {
@@ -262,7 +257,7 @@ function setupPage() {
     <ol class="setup-list">${w.steps.map((step, i) => `<li><label class="check-row"><input type="checkbox" data-mark="setup" data-index="${i}" ${selected.includes(i) ? 'checked' : ''}><span>${esc(step.title)}</span></label>
       <a class="resource-link" href="${esc(step.url)}" target="_blank" rel="noopener noreferrer" aria-label="Official instructions for ${esc(step.title)}">${icon('link')}Official instructions</a></li>`).join('')}</ol></section>
     <section class="surface reading-block"><div class="block-heading">${iconTile('terminal','violet',true)}<h2>${esc(w.commandTitle)}</h2></div>${w.commands.map((command,i) => `<div class="code-block"><div class="code-bar">${icon('terminal')}<span>${esc(command.terminal)}</span><button type="button" class="small-button" data-copy-command="${i}">${icon('copy')}Copy</button></div><pre><code>${esc(command.code)}</code></pre></div><p class="prose">${esc(command.note)}</p>`).join('')}</section>
-    <div class="return-line">${buttonLink('#byom/1', 'Open BYOM lab 1', 'book', true)}</div></div>`;
+    <div class="return-line">${buttonLink('./#day/10', 'Check GPU access on Raman', 'book', true)}</div></div>`;
 }
 
 const ratingNames = { solid: 'Solid', review: 'Needs review', unrated: 'Unrated' };
@@ -352,7 +347,6 @@ function progressPage() {
         return `<a href="#curriculum/${t.id}" class="${t.id}"><span>${trackLabel(t)}${mono(count + ' / ' + group.length)}</span>${bar(count, group.length)}</a>`;
       }).join('')}</div></section>
     <div class="progress-grid">${[
-      ['byom','infra','Build BYOM',pathDone('byom').length,pathTotal('byom'),'labs complete'],
       ['plan','layers','Foundations',unitsComplete(),workbook.units.length,'units complete'],
       ...['first-token', 'internals'].map((key,i) => [key,['terminal','inference'][i],sectionLabels[key],pathDone(key).length,pathTotal(key),'steps complete']),
       ['setup','workstation','4090 setup',ready,course.workstation.steps.length,'steps complete'],
@@ -438,13 +432,10 @@ function renderPage(moveFocus = true) {
     case 'curriculum': html = courseIndex(false); break;
     case 'labs': html = courseIndex(true); break;
     case 'setup': html = setupPage(); break;
+    case 'engine':
     case 'byom':
-      if (!route.arg) html = byomIndex();
-      else if (byomLabs[id-1]) {
-        label = 'Lab ' + pad(id);
-        html = byomLab(id-1);
-      }
-      break;
+      location.replace('./' + courseRouteForLab(route.view === 'byom' ? route.arg : null));
+      return;
     case 'plan':
       if (!route.arg) html = studyIndex();
       else if (workbook.units[id-1]) {
@@ -611,7 +602,6 @@ document.addEventListener('click', event => {
 });
 document.addEventListener('input', event => {
   const input = event.target;
-  if (input.closest('[data-byom-budget]')) { updateByomBudget(); return; }
   const simulation = input.closest('[data-sim]');
   if (simulation) { updateExperiment(simulation); return; }
   if (input.id === 'question-search') {
@@ -664,7 +654,7 @@ window.addEventListener('storage', event => {
     if (route.view === 'stories') $('#story-count').textContent = `${storyCount()} / ${course.stories.prompts.length} drafted`;
     if (!['progress', 'labs'].includes(route.view)) return;
   }
-  if (['overview','curriculum','progress','labs'].includes(route.view) || (['plan','byom'].includes(route.view) && !route.arg)) { renderPage(false); return; }
+  if (['overview','curriculum','progress','labs'].includes(route.view) || (route.view === 'plan' && !route.arg)) { renderPage(false); return; }
   syncPath();
   paintRail();
   document.querySelectorAll('[data-mark]').forEach(input => {
