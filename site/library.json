@@ -4,7 +4,7 @@
   "intro": {
     "kicker": "First principles / Systems engineering",
     "headline": "Build it. Operate it. Understand it.",
-    "description": "Infrastructure foundations, reliability engineering and GPU inference. One lab, three connected disciplines."
+    "description": "Build a Kubernetes platform for small models on one RTX 4090. Serve requests with NVIDIA Dynamo and vLLM, then test how the platform recovers."
   },
   "overview": {
     "title": "One coherent career direction",
@@ -969,9 +969,9 @@
             "description": "Follow which reads and writes tiling removes."
           },
           {
-            "title": "Build an engine · Eason Huang",
-            "url": "https://easonhuang.dev/blog/llm_inference_engine",
-            "description": "Change one optimization at a time and compare adjacent stages."
+            "title": "Deploy vLLM with NVIDIA Dynamo",
+            "url": "https://docs.nvidia.com/dynamo/latest/kubernetes/model-deployment/deploy-with-dgd",
+            "description": "Trace how the graph connects a frontend to its inference worker."
           },
           {
             "title": "Engine implementation stages",

@@ -150,43 +150,82 @@ test('cache sizing, scheduled tokens, admission limits and price constraints', (
   assert.equal(models.priceRoute(1024,512,1535,80,500).picked,undefined);
 });
 
-test('every unit links to a build with independent, stable progress and evidence', () => {
+test('the ten BYOM labs replace the engine project and have independent notes and checks', () => {
   const done = [], original = [0, 8, 49];
-  const engine = vm.runInNewContext(file('engine.js') + '\n' + file('workbench.js') +
-    '\n({builds, pathDone, engineUnit, unitBuild, capstoneCard, engineIndex})', {
-      workbook, course:library, indices: key => key === 'sys-path-plan' ? original : done,
-      icon:()=>'', iconTile:()=>'', esc:String, mono:String, pad:String, sectionLabels:{engine:'Engine'},
+  const study = vm.runInNewContext(file('byom.js') + '\n' + file('workbench.js') +
+    '\n({byomLabs,byomWeeks,byomIndex,byomCard,byomNext,byomLab,byomRelated,pathDone,unitList})', {
+      workbook, indices: key => key === 'sys-path-plan' ? original : key === 'sys-path-byom' ? done : [0,1,2],
+      icon:()=>'', iconTile:()=>'', esc:String, mono:String, pad:String, sectionLabels:{byom:'BYOM'},
       textLink:(url,label)=>`<a href="${url}">${label}</a>`, pageHead:(t,p,m)=>t+p+m, sectionHead:String,
       buttonLink:(url,label)=>`<a href="${url}">${label}</a>`, noteBox:String, bar:()=>''
     });
-  assert.equal(engine.builds.length,workbook.units.length);
-  for (const [i,b] of engine.builds.entries()) {
+  assert.equal(study.byomLabs.length, 10);
+  assert.equal(study.byomWeeks.length, 5);
+  assert.ok(!file('index.html').includes('engine.js'));
+  assert.ok(!study.unitList().includes('#engine'));
+  assert.ok(!study.byomIndex().includes('#engine'));
+  assert.ok(!study.byomNext().started);
+  for (const [i,lab] of study.byomLabs.entries()) {
     const n = i+1;
-    assert.ok(b.ask && b.bridge && b.hint && b.evidence && b.test && b.steps.length >= 3);
-    assert.ok(engine.unitBuild(i).includes(`href="#engine/${n}"`));
-    assert.ok(engine.capstoneCard().includes(`href="#engine/${n}"`));
-    const html = engine.engineUnit(i);
-    if (n===8 || n===9) assert.ok(html.includes('generate.py'));
-    for (const [,snippet] of html.matchAll(/<pre><code>([\s\S]*?)<\/code><\/pre>/g)) {
-      execFileSync('bash',['-n'],{input:snippet});
-    }
-    assert.ok(html.includes(`href="#plan/${n}"`));
-    assert.ok(html.includes(`sys-unit-engine-${i}`));
-    assert.ok(html.includes(`data-path="engine" data-index="${i}"`));
-    assert.ok(html.includes(`check.py ${n}`));
-    assert.ok(engine.engineIndex().includes(`href="#engine/${n}"`));
+    assert.ok(lab.ask && lab.concept && lab.check && lab.evidence && lab.steps.length >= 3);
+    assert.ok(study.byomCard().includes(`href="#byom/${n}"`));
+    assert.ok(study.byomIndex().includes(`href="#byom/${n}"`));
+    assert.equal(study.byomNext().url, '#byom/'+n);
+    assert.ok(study.byomRelated(i).label.includes('BYOM lab'));
+    const html = study.byomLab(i);
+    for (let j=1; j<=10; j++) assert.ok(html.includes(`href="#byom/${j}"`));
+    assert.ok(html.includes(`sys-unit-byom-${i}`));
+    assert.ok(html.includes(`data-path="byom" data-index="${i}"`));
+    assert.equal(html.includes('data-byom-budget'), n===6);
+    for (const [,url] of lab.refs) assert.equal(new URL(url).protocol, 'https:');
+    const [path, arg] = lab.link[0].slice(1).split('/');
+    if (path === 'lesson') assert.ok(lessons[Number(arg)-1]);
+    else if (path === 'plan') assert.ok(workbook.units[Number(arg)-1]);
+    else assert.ok(workbook.paths[path].units.some(u => u.id === arg));
     done.push(i);
   }
-  assert.ok(engine.capstoneCard().includes('View report guide'));
-  assert.deepEqual(engine.pathDone('plan'),[0,8,49]);
+  assert.ok(study.byomNext().finished);
+  assert.deepEqual(study.pathDone('plan'),original);
+  assert.deepEqual(study.pathDone('byom'),done);
 });
 
-test('engine starter matches its sources and the schedule visual matches the real workload', () => {
+test('BYOM capacity examples show block rounding, one-device limits and GQA memory', () => {
+  const estimate = vm.runInNewContext(file('byom.js') + '\nbyomEstimate');
+  assert.equal(estimate(4096,1).kv,48/1024);
+  assert.equal(estimate(4096,4).kv,192/1024);
+  assert.equal(estimate(4097,4).kv,estimate(4112,4).kv);
+  assert.ok(estimate(4096,4).fits);
+  assert.ok(!estimate(32768,32).fits);
+});
+
+test('BYOM examples parse and the pinned probe matches the published file', () => {
+  const {byomLabs,byomProbeSHA} = vm.runInNewContext(file('byom.js') + '\n({byomLabs,byomProbeSHA})');
+  const hash = require('node:crypto').createHash('sha256').update(file('tools/byom_probe.py')).digest('hex');
+  assert.equal(byomProbeSHA, hash);
+  assert.ok(file('tools/byom-report.md').includes('Failure timeline'));
+  for (const lab of byomLabs) for (const [label,input,format] of lab.blocks) {
+    assert.ok(label && input.trim());
+    if (!format) execFileSync('bash',['-n'],{input});
+    if (format === 'yaml' && input.includes('import torch')) {
+      const code = input.split('  - |\n')[1].split('\nresources:')[0];
+      execFileSync('python3',['-IB','-c','import ast,sys,textwrap; ast.parse(textwrap.dedent(sys.stdin.read()))'],{input:code});
+    }
+    for (const match of input.matchAll(/<<'PY'\n([\s\S]*?)\nPY(?:\n|$)/g)) {
+      execFileSync('python3',['-IB','-c','import ast,sys; ast.parse(sys.stdin.read())'],{input:match[1]});
+    }
+  }
+});
+
+test('the BYOM loopback client distinguishes completed streams, overload, errors and truncation', () => {
+  execFileSync('python3',['-IB',join(__dirname,'test_byom_probe.py')],{timeout:15000});
+});
+
+test('archived starter matches its sources and the schedule visual matches the real workload', () => {
   const root = join(site,'..');
   execFileSync('python3',['-IB',join(root,'scripts/package_engine.py'),'--check']);
   const spec = JSON.parse(execFileSync('python3',['-IB',join(root,'capstone/bench.py'),'--dry-run']));
   assert.deepEqual(spec.requests,[[32,128],[32,128],[32,128],[32,128],[2048,32]]);
-  const engine = vm.runInNewContext(file('engine.js') +
+  const engine = vm.runInNewContext(file('../capstone/engine.js') +
     '\n({traceState, installEngine, inspectGPU, engineTrials, engineRun})');
   for (const [cap,n] of Object.entries(spec.mixed_steps)) {
     for (let tick=1; tick<=n; tick++) {

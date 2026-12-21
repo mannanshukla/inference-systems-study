@@ -71,7 +71,7 @@ function unitBlock(b) {
 
 function pathTotal(key) {
   if (key === 'plan') return workbook.units.reduce((n,w) => n + w.sessions.length, 0);
-  if (key === 'engine') return builds.length;
+  if (key === 'byom') return byomLabs.length;
   return workbook.paths[key].units.length;
 }
 const pathDone = key => indices('sys-path-' + key, pathTotal(key));
@@ -103,15 +103,16 @@ function markStep(input) {
   else done.delete(index);
   write('sys-path-' + key, [...done].sort((a,b) => a - b));
   syncPath();
-  if (key === 'plan') paintRail();
+  if (key === 'byom') paintRail();
   announce(`${done.size} of ${pathTotal(key)} complete.`);
 }
 function pathNav(key, items, current) {
-  const numbered = key === 'engine' || key === 'plan';
-  const symbol = {plan:'layers',engine:'experiment',internals:'inference'}[key] || 'terminal';
+  const numbered = { plan: 'Unit', byom: 'Lab' }[key];
+  const units = key === 'byom' ? byomLabs : workbook.units;
+  const symbol = {plan:'layers',byom:'infra',internals:'inference'}[key] || 'terminal';
   return `<div class="path-header"><span class="cap-label">${icon(symbol)}${esc(sectionLabels[key])}</span><div id="path-total">${pathMeter(key)}</div></div>
     <nav class="path-nav ${numbered?'plan':key}" aria-label="${esc(sectionLabels[key])} sections">${items.map(([id,label],i) =>
-      `<a href="#${key}/${id}" data-part="${i}" ${i === current ? 'aria-current="step"' : ''} ${numbered ? `aria-label="${key === 'engine'?'Build':'Unit'} ${id}" title="${esc((key === 'engine'?builds:workbook.units)[i].title)}"` : ''}><span class="path-tick"></span>${esc(label)}</a>`).join('')}</nav>`;
+      `<a href="#${key}/${id}" data-part="${i}" ${i === current ? 'aria-current="step"' : ''} ${numbered ? `aria-label="${numbered} ${id}" title="${esc(units[i].title)}"` : ''}><span class="path-tick"></span>${esc(label)}</a>`).join('')}</nav>`;
 }
 function pathNeighbors(items, index) {
   return `<nav class="neighbors" aria-label="Continue studying">${[index - 1,index + 1].filter(i => items[i]).map(i =>
@@ -120,7 +121,7 @@ function pathNeighbors(items, index) {
 function unitPage(key, index) {
   const path = workbook.paths[key], u = path.units[index];
   const neighbors = path.units.map(item => ['#' + key + '/' + item.id, item.title]);
-  neighbors.push(key === 'first-token' ? ['#internals','Explore vLLM internals'] : ['#plan','See the study plan']);
+  neighbors.push(key === 'first-token' ? ['#internals','Explore vLLM internals'] : ['#byom','Open the BYOM study plan']);
   return `<div class="reading">
     ${pathNav(key,path.units.map(item => [item.id,item.label]),index)}
     ${pageHead(u.title,u.intro,`<div class="lesson-meta">${mono(path.subtitle)}<i></i>Step ${index + 1} of ${path.units.length}</div>`)}
@@ -158,7 +159,7 @@ function nextStudyIndex() {
   return workbook.units.findIndex((_,i) => completedTasks(i,done) < 5);
 }
 function studyPrompt() {
-  return `<aside class="lab-prompt">${icon('layers')}<span>Want a sequence to follow? ${textLink('#plan','Follow the study plan')}</span></aside>`;
+  return `<aside class="lab-prompt">${icon('layers')}<span>Want a sequence to follow? ${textLink('#byom','Follow the BYOM study plan')}</span></aside>`;
 }
 function returnToUnit(bottom) {
   const i = route.unit - 1;
@@ -179,7 +180,7 @@ function studyResume() {
   const next = unit?.sessions.find((_,i) => !done.includes(index * 5 + i));
   const lesson = nextLesson();
   return `<article class="surface resume-card">
-    <div class="path-header"><span class="cap-label">${icon('layers')}${unit ? 'Unit ' + pad(index+1) + ' of ' + workbook.units.length : 'Study plan complete'}</span>
+    <div class="path-header"><span class="cap-label">${icon('layers')}${unit ? 'Foundations · Unit ' + pad(index+1) : 'Foundations complete'}</span>
     ${mono(done.length + ' / ' + pathTotal('plan') + ' tasks')}</div>
     ${bar(done.length,pathTotal('plan'))}
     <h2>${esc(unit ? unit.title : 'Review your benchmark')}</h2>
@@ -191,26 +192,26 @@ function studyResume() {
 }
 
 function unitList(current = -1) {
-  const done = pathDone('plan'), built = pathDone('engine');
+  const done = pathDone('plan');
   return `<nav class="unit-list list-surface" aria-label="Study plan units">${workbook.units.map((unit,i) =>
     `<a class="unit-row${completedTasks(i,done) === 5 ? ' completed' : ''}" href="#plan/${i+1}" ${i === current ? 'aria-current="step"' : ''}>
-       <span class="unit-number">${pad(i+1)}</span><span class="row-copy"><strong>${esc(unit.title)}</strong><span>${esc(unit.question)}</span><span class="build-line">${built.includes(i) ? '✓ ' : ''}Build ${pad(i+1)} · ${esc(builds[i].title)}</span></span>
+       <span class="unit-number">${pad(i+1)}</span><span class="row-copy"><strong>${esc(unit.title)}</strong><span>${esc(unit.question)}</span><span class="build-line">${esc(byomRelated(i).label)}</span></span>
        <span class="task-count">${unitStatus(i,done)}</span>${icon('chevron')}</a>`).join('')}</nav>`;
 }
 function studyIndex() {
   return `<div class="reading">
-    ${pageHead('Study plan','Trace a request from your terminal to the GPU. After each unit’s five tasks, build the part of the inference engine you just studied. Finish with a benchmark you can defend.',`<div class="lesson-meta">${icon('layers')}10 units <i></i> 16 lessons <i></i> 50 tasks <i></i> 10 engine builds</div>`)}
-    <div class="plan-grid build-grid">${studyResume()}${capstoneCard()}</div>
+    ${pageHead('Foundations','Use these units when a BYOM lab raises a question about Linux, networking, Kubernetes or inference. Each unit has five practice tasks. You can start the project at any time.',`<div class="lesson-meta">${icon('layers')}10 units <i></i> 16 lessons <i></i> 50 tasks</div>`)}
+    <div class="plan-grid build-grid">${byomCard()}${studyResume()}</div>
     <section class="page-section">${sectionHead('All units',textLink('#progress',unitsComplete() + ' of ' + workbook.units.length + ' complete'))}
     ${unitList()}</section>
-    <section class="surface reading-block">${prose('Use the units as your route. The curriculum and notebook are organized by topic for reference. A unit is complete when you check all five tasks. Engine builds, lesson mastery, lab checks and interview ratings stay independent.')}
+    <section class="surface reading-block">${prose('Checking all five tasks completes a unit. BYOM labs, lesson mastery and interview ratings each have their own progress.')}
     ${fold('Original pacing notes',`<p class="muted">The earlier calendars are retained for reference. Follow the unit order above for the current course.</p><div class="plan-surface"><div class="plan-tabs" role="tablist" aria-label="Study schedule">${course.overview.studyPlan.map((plan, i) => `<button type="button" role="tab" id="plan-tab-${i}" aria-controls="plan-panel-${i}" aria-selected="${i === selectedPlan}" tabindex="${i === selectedPlan ? 0 : -1}" data-plan="${i}">${esc(i === 2 ? 'Daily session' : plan.title)}</button>`).join('')}</div>
         ${course.overview.studyPlan.map((plan, i) => `<div class="plan-panel" id="plan-panel-${i}" role="tabpanel" tabindex="0" aria-labelledby="plan-tab-${i}" ${i === selectedPlan ? '' : 'hidden'}>${i === 2 ? `<h3>${esc(plan.title)}</h3>` : ''}${planContent(plan, i)}</div>`).join('')}</div>`)}</section>
     <p class="plan-credit">Exercises adapted for Systems Lab. The original schedule was inspired by <a class="text-link" target="_blank" rel="noopener noreferrer" href="https://github.com/patchy631/time-to-first-token">Time to First Token ${icon('link')}</a>.</p></div>`;
 }
 
 function studyUnit(index) {
-  const u = workbook.units[index], number = index+1;
+  const u = workbook.units[index], number = index+1, related = byomRelated(index);
   const through = hash => hash + '?unit=' + number;
   const nav = workbook.units.map((unit,i) => ['#plan/' + (i+1), 'Unit ' + pad(i+1) + ' · ' + unit.title]);
   nav.push(['#progress','Review your progress']);
@@ -224,7 +225,7 @@ function studyUnit(index) {
       ${prose(u.outcome)}
       <div class="unit-sources"><div><h3>Lessons</h3>${reading.join('')}</div>
       <div><h3>Hands-on work</h3>${labs.join('')}</div></div>
-      <div class="unit-build-link">${icon('experiment')}${textLink('#engine/'+number,'Build '+pad(number)+' · '+builds[index].title)}</div>
+      <div class="unit-build-link">${icon('infra')}${textLink(related.url,related.label)}</div>
     </section>
     ${index === 0 ? `<aside class="lab-prompt">${icon('terminal')}<span>Using an existing workstation? ${textLink(through('#first-token/connect'),'Check the services and open the tunnel')} before running Ubuntu commands. Keep the three terminals open.</span></aside>` : ''}
     ${experimentPanel(u.experiment)}
@@ -232,7 +233,6 @@ function studyUnit(index) {
     ${u.sessions.map(([title,body,hash],i) => `<article class="session-row"><span class="row-number">${pad(i+1)}</span>
       <div><h3>${esc(title)}</h3>${prose(body)}${textLink(through(hash),destinationName(hash))}</div>
       ${pathMark('plan',index * 5 + i, 'Complete ' + title)}</article>`).join('')}</section>
-    ${unitBuild(index)}
     ${(u.blocks || []).map(unitBlock).join('')}${sources(u.resources,'Tools and references')}
     <section class="surface reading-block">
       ${noteBox('sys-week-' + index,`Unit ${pad(number)} evidence`,'Write your prediction, one observation and a limitation. Leave out private details.')}
@@ -240,5 +240,5 @@ function studyUnit(index) {
       ${u.questions.map(n=>`<a class="resource-row" href="${through('#question/'+n)}"><span><strong>${esc(questions[n-1].question)}</strong></span>${icon('chevron')}</a>`).join('')}
     </section>
     ${pathNeighbors(nav,index)}
-    <div class="return-line">${textLink('#plan','View the full study plan')}</div></div>`;
+    <div class="return-line">${textLink('#byom','Open the BYOM study plan')}</div></div>`;
 }
